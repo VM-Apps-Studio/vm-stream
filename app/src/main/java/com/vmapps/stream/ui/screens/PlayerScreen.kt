@@ -87,6 +87,7 @@ fun PlayerScreen(
     isPlaying: Boolean,
     isBuffering: Boolean,
     playbackError: String?,
+    inFullscreen: Boolean,
     onFullscreenChanged: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
@@ -108,7 +109,7 @@ fun PlayerScreen(
     var showDownloadDialog by remember { mutableStateOf(false) }
     var descriptionExpanded by remember(stream?.sourceUrl) { mutableStateOf(false) }
 
-    if (isLandscapeFullscreen && stream != null && !stream.isAudioOnly && player != null) {
+    if (inFullscreen && stream != null && !stream.isAudioOnly && player != null) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -334,7 +335,8 @@ fun PlayerScreen(
             val metaParts = buildList {
                 val views = UrlHelper.formatViews(stream.viewCount)
                 if (views.isNotBlank()) add(stringResource(R.string.views_label, views))
-                if (stream.uploadDate.isNotBlank()) add(stream.uploadDate)
+                val cleanDate = UrlHelper.formatUploadDate(stream.uploadDate)
+                if (cleanDate.isNotBlank()) add(cleanDate)
             }
             if (metaParts.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(4.dp))
@@ -384,36 +386,54 @@ fun PlayerScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Clean Video / Audio-only switcher + PiP & Stop actions
+            // Row 1: Full-width Video / Audio-only switcher
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ModePill(
+                        label = stringResource(R.string.mode_video),
+                        icon = Icons.Rounded.Videocam,
+                        selected = !stream.isAudioOnly,
+                        onClick = { onSwitchMode(StreamMode.VIDEO) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    ModePill(
+                        label = stringResource(R.string.mode_audio),
+                        icon = Icons.Rounded.Headphones,
+                        selected = stream.isAudioOnly,
+                        onClick = { onSwitchMode(StreamMode.AUDIO) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Row 2: Uncrowded action icon bar (every button clearly visible)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                if (!stream.isAudioOnly && activity != null) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            isLandscapeFullscreen = true
+                            onFullscreenChanged(true)
+                            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        }
                     ) {
-                        ModePill(
-                            label = stringResource(R.string.mode_video),
-                            icon = Icons.Rounded.Videocam,
-                            selected = !stream.isAudioOnly,
-                            onClick = { onSwitchMode(StreamMode.VIDEO) },
-                            modifier = Modifier.weight(1f)
-                        )
-                        ModePill(
-                            label = stringResource(R.string.mode_audio),
-                            icon = Icons.Rounded.Headphones,
-                            selected = stream.isAudioOnly,
-                            onClick = { onSwitchMode(StreamMode.AUDIO) },
-                            modifier = Modifier.weight(1f)
+                        Icon(
+                            imageVector = Icons.Rounded.Fullscreen,
+                            contentDescription = stringResource(R.string.action_fullscreen)
                         )
                     }
                 }
@@ -428,24 +448,9 @@ fun PlayerScreen(
                             }
                         }
                     ) {
-                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.action_pip))
-                    }
-                }
-                if (!stream.isAudioOnly && activity != null) {
-                    FilledTonalIconButton(
-                        onClick = {
-                            isLandscapeFullscreen = !isLandscapeFullscreen
-                            onFullscreenChanged(isLandscapeFullscreen)
-                            activity.requestedOrientation = if (isLandscapeFullscreen) {
-                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            } else {
-                                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                            }
-                        }
-                    ) {
                         Icon(
-                            imageVector = if (isLandscapeFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                            contentDescription = stringResource(R.string.action_fullscreen)
+                            imageVector = Icons.Rounded.PictureInPictureAlt,
+                            contentDescription = stringResource(R.string.action_pip)
                         )
                     }
                 }
@@ -467,7 +472,10 @@ fun PlayerScreen(
                 }
                 if (!stream.isAudioOnly) {
                     FilledTonalIconButton(onClick = onStop) {
-                        Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.action_stop))
+                        Icon(
+                            imageVector = Icons.Rounded.Stop,
+                            contentDescription = stringResource(R.string.action_stop)
+                        )
                     }
                 }
             }

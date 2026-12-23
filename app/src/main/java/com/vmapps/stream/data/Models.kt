@@ -103,6 +103,16 @@ object UrlHelper {
         }
     }
 
+    fun formatUploadDate(raw: String): String {
+        val clean = raw.trim()
+        if (clean.isBlank()) return ""
+        return if (clean.length >= 10 && clean[4] == '-' && clean[7] == '-') {
+            clean.substring(0, 10)
+        } else {
+            clean
+        }
+    }
+
     fun formatViews(views: Long): String {
         if (views < 0L) return ""
         return when {

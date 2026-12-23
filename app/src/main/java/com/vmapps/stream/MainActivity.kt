@@ -29,7 +29,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.vmapps.stream.data.StreamMode
@@ -63,7 +68,7 @@ class MainActivity : ComponentActivity() {
             val currentStream by viewModel.currentStream.collectAsState()
             val isPlaying by viewModel.isPlaying.collectAsState()
             val isBuffering by viewModel.isBuffering.collectAsState()
-            var isFullscreen by remember { mutableStateOf(false) }
+            var isManualFullscreen by remember { mutableStateOf(false) }
             val activePlayer by viewModel.activePlayer.collectAsState()
             val playbackError by viewModel.playbackError.collectAsState()
             val history by viewModel.history.collectAsState()
@@ -84,14 +89,29 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        val showMini = !isFullscreen && currentStream != null && uiState.selectedTab == 0
+                        val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                        val isVideoActive = uiState.selectedTab == 1 && currentStream != null && !currentStream!!.isAudioOnly
+                        val inFullscreen = (isLandscape || isManualFullscreen) && isVideoActive
+
+                        LaunchedEffect(inFullscreen) {
+                            val controller = WindowCompat.getInsetsController(window, window.decorView)
+                            controller.systemBarsBehavior =
+                                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            if (inFullscreen) {
+                                controller.hide(WindowInsetsCompat.Type.systemBars())
+                            } else {
+                                controller.show(WindowInsetsCompat.Type.systemBars())
+                            }
+                        }
+
+                        val showMini = !inFullscreen && currentStream != null && uiState.selectedTab == 0
                         val bottomInset = if (showMini) 142.dp else 82.dp
                         val contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset)
 
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .statusBarsPadding()
+                                .then(if (inFullscreen) Modifier else Modifier.statusBarsPadding())
                         ) {
                             when (uiState.selectedTab) {
                                 0 -> HomeSearchScreen(
@@ -119,7 +139,8 @@ class MainActivity : ComponentActivity() {
                                     isPlaying = isPlaying,
                                     isBuffering = isBuffering,
                                     playbackError = playbackError,
-                                    onFullscreenChanged = { fs -> isFullscreen = fs },
+                                    inFullscreen = inFullscreen,
+                                    onFullscreenChanged = { fs -> isManualFullscreen = fs },
                                     onTogglePlay = viewModel::togglePlayPause,
                                     onSeekBy = viewModel::seekBy,
                                     onStop = viewModel::stopPlayback,
@@ -164,7 +185,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                 }
-                                if (!isFullscreen) {
+                                if (!inFullscreen) {
                                     VmFloatingBottomBar(
                                         selectedTab = uiState.selectedTab,
                                         onSelectTab = viewModel::selectTab
