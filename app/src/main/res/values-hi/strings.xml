@@ -41,6 +41,13 @@
     <string name="action_forward_10">10 सेकंड आगे</string>
     <string name="action_stop">प्लेबैक बंद करें</string>
     <string name="action_retry">पुनः प्रयास</string>
+    <string name="speed_label">स्पीड</string>
+    <string name="action_fullscreen">फुलस्क्रीन</string>
+    <string name="tab_recent">हाल ही के</string>
+    <string name="tab_saved">सहेजे गए</string>
+    <string name="action_favorite">पसंदीदा सहेजें</string>
+    <string name="sleep_timer_label">स्लीप टाइमर</string>
+    <string name="sleep_off">बंद</string>
     <string name="playback_channel_name">VM Stream प्लेबैक</string>
 
     <!-- Settings -->

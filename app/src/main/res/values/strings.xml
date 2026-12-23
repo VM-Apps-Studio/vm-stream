@@ -41,6 +41,13 @@
     <string name="action_forward_10">Forward 10 seconds</string>
     <string name="action_stop">Stop playback</string>
     <string name="action_retry">Retry</string>
+    <string name="speed_label">Speed</string>
+    <string name="action_fullscreen">Fullscreen</string>
+    <string name="tab_recent">Recent</string>
+    <string name="tab_saved">Saved</string>
+    <string name="action_favorite">Save favorite</string>
+    <string name="sleep_timer_label">Sleep timer</string>
+    <string name="sleep_off">Off</string>
     <string name="playback_channel_name">VM Stream Playback</string>
 
     <!-- Settings -->

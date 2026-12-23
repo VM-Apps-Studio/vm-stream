@@ -7,7 +7,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
+import com.vmapps.stream.data.HistoryStore
 import com.vmapps.stream.data.ResolvedStream
+import com.vmapps.stream.data.SavedStreamItem
 import com.vmapps.stream.data.SettingsPrefs
 import com.vmapps.stream.data.StreamMode
 import com.vmapps.stream.data.StreamQuality
@@ -21,6 +23,8 @@ import com.vmapps.stream.service.PlaybackService
 import com.vmapps.stream.update.AppUpdateChecker
 import com.vmapps.stream.update.AppUpdateInfo
 import com.yausername.youtubedl_android.YoutubeDL
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +42,8 @@ data class StreamUiState(
     val hasSearched: Boolean = false,
     val activeMode: StreamMode = StreamMode.VIDEO,
     val activeQuality: StreamQuality = StreamQuality.Q720,
+    val playbackSpeed: Float = 1.0f,
+    val sleepMinutes: Int = 0,
     val errorMessage: String? = null,
     val ytDlpVersion: String? = null,
     val ytDlpChecked: Boolean = false,
@@ -53,6 +59,10 @@ data class StreamUiState(
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = SettingsPrefs(application)
+    private val historyStore = HistoryStore(application)
+    val history: StateFlow<List<SavedStreamItem>> = historyStore.history
+    val favorites: StateFlow<List<SavedStreamItem>> = historyStore.favorites
+    private var sleepJob: Job? = null
     val settings: StateFlow<StreamSettings> = prefs.settingsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -171,6 +181,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             StreamExtractor.resolveStream(ctx, url, targetQuality, forceAudioOnly, clientIndex)
                 .onSuccess { resolved ->
                     PlaybackService.loadAndPlay(ctx, resolved, resumePositionMs)
+                    historyStore.addToHistory(
+                        SavedStreamItem(
+                            url = resolved.sourceUrl,
+                            title = resolved.title,
+                            uploader = resolved.uploader,
+                            durationSec = resolved.durationSec,
+                            sourceHost = resolved.sourceHost,
+                            isAudioOnly = resolved.isAudioOnly
+                        )
+                    )
                     _uiState.value = _uiState.value.copy(
                         isExtracting = false,
                         selectedTab = 1
@@ -219,6 +239,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (p.isPlaying) p.pause() else p.play()
     }
 
+    fun setPlaybackSpeed(speed: Float) {
+        _uiState.value = _uiState.value.copy(playbackSpeed = speed)
+        activePlayer.value?.setPlaybackSpeed(speed)
+    }
+
     fun seekBy(deltaMs: Long) {
         val p = activePlayer.value ?: return
         val target = (p.currentPosition + deltaMs).coerceAtLeast(0L)
@@ -234,6 +259,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             resumePositionMs = 0L,
             clientIndex = (stream.clientIndex + 1) % 3
         )
+    }
+
+    fun toggleFavorite(stream: ResolvedStream) {
+        historyStore.toggleFavorite(
+            SavedStreamItem(
+                url = stream.sourceUrl,
+                title = stream.title,
+                uploader = stream.uploader,
+                durationSec = stream.durationSec,
+                sourceHost = stream.sourceHost,
+                isAudioOnly = stream.isAudioOnly
+            )
+        )
+    }
+
+    fun clearHistory() {
+        historyStore.clearHistory()
+    }
+
+    fun setSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        sleepJob = null
+        _uiState.value = _uiState.value.copy(sleepMinutes = minutes)
+        if (minutes > 0) {
+            sleepJob = viewModelScope.launch {
+                delay(minutes * 60_000L)
+                activePlayer.value?.pause()
+                _uiState.value = _uiState.value.copy(sleepMinutes = 0)
+            }
+        }
     }
 
     fun stopPlayback() {

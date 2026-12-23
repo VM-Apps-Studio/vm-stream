@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
             val isPlaying by viewModel.isPlaying.collectAsState()
             val activePlayer by viewModel.activePlayer.collectAsState()
             val playbackError by viewModel.playbackError.collectAsState()
+            val history by viewModel.history.collectAsState()
+            val favorites by viewModel.favorites.collectAsState()
 
             val baseContext = LocalContext.current
             val localizedContext = remember(settings.languageCode, baseContext) {
@@ -94,6 +96,9 @@ class MainActivity : ComponentActivity() {
                                     onSubmit = viewModel::submitQueryOrLink,
                                     onPlayVideo = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
                                     onPlayAudio = { url -> viewModel.playUrl(url, forceAudioOnly = true) },
+                                    history = history,
+                                    favorites = favorites,
+                                    onClearHistory = viewModel::clearHistory,
                                     onClipboardError = {
                                         Toast.makeText(
                                             localizedContext,
@@ -115,6 +120,10 @@ class MainActivity : ComponentActivity() {
                                     onRetry = viewModel::retryCurrentStream,
                                     onSwitchMode = viewModel::switchMode,
                                     onSwitchQuality = viewModel::switchQuality,
+                                    isFavorite = currentStream?.let { s -> favorites.any { it.url == s.sourceUrl } } ?: false,
+                                    onToggleFavorite = { currentStream?.let(viewModel::toggleFavorite) },
+                                    onSetSpeed = viewModel::setPlaybackSpeed,
+                                    onSetSleepTimer = viewModel::setSleepTimer,
                                     contentPadding = contentPadding
                                 )
                                 else -> SettingsScreen(

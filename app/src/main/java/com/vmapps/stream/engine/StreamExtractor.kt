@@ -100,6 +100,7 @@ object StreamExtractor {
                     val title = obj.optString("title", id)
                     val uploader = obj.optString("uploader", obj.optString("channel", "YouTube"))
                     val duration = obj.optDouble("duration", 0.0).toLong().coerceAtLeast(0L)
+                    val thumb = obj.optString("thumbnail").ifBlank { "https://i.ytimg.com/vi/$id/mqdefault.jpg" }
                     results.add(
                         StreamSearchResult(
                             id = id,
@@ -107,7 +108,8 @@ object StreamExtractor {
                             uploader = uploader,
                             durationSec = duration,
                             url = watchUrl,
-                            sourceHost = "YouTube"
+                            sourceHost = "YouTube",
+                            thumbnailUrl = thumb
                         )
                     )
                 }
