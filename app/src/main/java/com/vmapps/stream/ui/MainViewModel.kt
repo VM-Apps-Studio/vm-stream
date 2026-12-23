@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
+import com.vmapps.stream.data.DownloadOption
 import com.vmapps.stream.data.HistoryStore
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.SavedStreamItem
@@ -44,6 +45,9 @@ data class StreamUiState(
     val activeQuality: StreamQuality = StreamQuality.Q720,
     val playbackSpeed: Float = 1.0f,
     val sleepMinutes: Int = 0,
+    val isDownloading: Boolean = false,
+    val downloadProgress: Int = 0,
+    val downloadStatus: String? = null,
     val errorMessage: String? = null,
     val ytDlpVersion: String? = null,
     val ytDlpChecked: Boolean = false,
@@ -289,6 +293,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.value = _uiState.value.copy(sleepMinutes = 0)
             }
         }
+    }
+
+    fun startDownload(stream: ResolvedStream, option: DownloadOption) {
+        if (_uiState.value.isDownloading) return
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isDownloading = true,
+                downloadProgress = 0,
+                downloadStatus = "STARTED"
+            )
+            StreamExtractor.downloadMedia(ctx, stream.sourceUrl, option) { pct ->
+                _uiState.value = _uiState.value.copy(downloadProgress = pct)
+            }.onSuccess {
+                _uiState.value = _uiState.value.copy(
+                    isDownloading = false,
+                    downloadProgress = 100,
+                    downloadStatus = "DONE"
+                )
+            }.onFailure {
+                _uiState.value = _uiState.value.copy(
+                    isDownloading = false,
+                    downloadStatus = "FAILED"
+                )
+            }
+        }
+    }
+
+    fun clearDownloadStatus() {
+        _uiState.value = _uiState.value.copy(downloadStatus = null, downloadProgress = 0)
     }
 
     fun stopPlayback() {

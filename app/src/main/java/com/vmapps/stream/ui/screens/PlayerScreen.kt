@@ -29,7 +29,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -41,7 +43,9 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
@@ -68,6 +72,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.vmapps.stream.R
+import com.vmapps.stream.data.DownloadOption
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.StreamMode
 import com.vmapps.stream.data.StreamQuality
@@ -90,10 +95,13 @@ fun PlayerScreen(
     onToggleFavorite: () -> Unit,
     onSetSpeed: (Float) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
+    onStartDownload: (DownloadOption) -> Unit,
+    onClearDownloadStatus: () -> Unit,
     contentPadding: PaddingValues
 ) {
     val activity = LocalContext.current.findActivity()
     var isLandscapeFullscreen by remember { mutableStateOf(false) }
+    var showDownloadDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -371,6 +379,15 @@ fun PlayerScreen(
                         )
                     }
                 }
+                FilledTonalIconButton(
+                    onClick = { showDownloadDialog = true },
+                    enabled = !state.isDownloading
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = stringResource(R.string.action_download)
+                    )
+                }
                 FilledTonalIconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -512,7 +529,131 @@ fun PlayerScreen(
                     }
                 }
             }
+            if (state.isDownloading || state.downloadStatus != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (state.downloadStatus == "FAILED") MaterialTheme.colorScheme.errorContainer
+                    else MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val msg = when {
+                            state.isDownloading -> "${stringResource(R.string.download_started)} ${state.downloadProgress}%"
+                            state.downloadStatus == "DONE" -> stringResource(R.string.download_done)
+                            else -> stringResource(R.string.download_failed)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = msg,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (state.downloadStatus == "FAILED") MaterialTheme.colorScheme.onErrorContainer
+                                else MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            if (!state.isDownloading) {
+                                TextButton(onClick = onClearDownloadStatus) {
+                                    Text(stringResource(R.string.action_close))
+                                }
+                            }
+                        }
+                        if (state.isDownloading) {
+                            LinearProgressIndicator(
+                                progress = { state.downloadProgress / 100f },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    if (showDownloadDialog && stream != null) {
+        AlertDialog(
+            onDismissRequest = { showDownloadDialog = false },
+            title = { Text(stringResource(R.string.download_dialog_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.download_video_mp4),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    DownloadOption.entries.filter { !it.isAudio }.chunked(3).forEach { rowOpts ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            rowOpts.forEach { opt ->
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            showDownloadDialog = false
+                                            onStartDownload(opt)
+                                        },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = opt.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.download_audio_mp3),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DownloadOption.entries.filter { it.isAudio }.forEach { opt ->
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        showDownloadDialog = false
+                                        onStartDownload(opt)
+                                    },
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = opt.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDownloadDialog = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
+        )
     }
 }
 

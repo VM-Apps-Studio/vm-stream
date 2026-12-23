@@ -1,6 +1,14 @@
 package com.vmapps.stream.engine
 
+import android.content.ContentValues
 import android.content.Context
+import android.media.MediaScannerConnection
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import com.vmapps.stream.data.DownloadOption
+import com.yausername.ffmpeg.FFmpeg
+import java.io.File
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.StreamSearchResult
@@ -38,6 +46,7 @@ object StreamExtractor {
             if (initialized) return@synchronized Result.success(Unit)
             runCatching {
                 YoutubeDL.getInstance().init(context.applicationContext)
+                runCatching { FFmpeg.getInstance().init(context.applicationContext) }
                 initialized = true
             }
         }
@@ -151,6 +160,92 @@ object StreamExtractor {
             lastError = result.exceptionOrNull()
         }
         Result.failure(lastError ?: IllegalStateException("Unable to resolve stream"))
+    }
+
+    suspend fun downloadMedia(
+        context: Context,
+        url: String,
+        option: DownloadOption,
+        onProgress: (Int) -> Unit
+    ): Result<String> = withContext(Dispatchers.IO) {
+        ensureInitialized(context).getOrElse { return@withContext Result.failure(it) }
+        val appCtx = context.applicationContext
+        val tempDir = File(appCtx.cacheDir, "vm_dl_temp").apply {
+            if (exists()) deleteRecursively()
+            mkdirs()
+        }
+        val isYt = isYouTubeUrl(url)
+        val ladder = if (isYt) playerClientLadder(appCtx) else listOf(null)
+        var lastError: Throwable? = null
+
+        for (idx in ladder.indices) {
+            val clientArg = ladder[idx]
+            val attempt = runCatching {
+                val request = YoutubeDLRequest(url.trim()).apply {
+                    addOption("--no-playlist")
+                    addOption("--no-warnings")
+                    addOption("--no-check-certificates")
+                    addOption("--restrict-filenames")
+                    addOption("-o", "${tempDir.absolutePath}/%(title).80s_${if (option.isAudio) "${option.audioBitrateK}k" else "${option.maxHeight}p"}.%(ext)s")
+                    if (option.isAudio) {
+                        addOption("-x")
+                        addOption("--audio-format", "mp3")
+                        addOption("--audio-quality", "${option.audioBitrateK}K")
+                    } else {
+                        val h = option.maxHeight
+                        addOption("-f", "bestvideo[height<=$h]+bestaudio/best[height<=$h]/best")
+                        addOption("--merge-output-format", "mp4")
+                    }
+                    applyRuntimeOptions(appCtx, playerClientArg = clientArg, clearCache = idx > 0)
+                }
+                YoutubeDL.getInstance().execute(request) { progress, _, _ ->
+                    onProgress(progress.toInt().coerceIn(0, 100))
+                }
+                val outputFile = tempDir.listFiles()
+                    ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
+                    ?.maxByOrNull { it.lastModified() }
+                    ?: error("Downloaded file not found")
+                saveToPublicDownloads(appCtx, outputFile, if (option.isAudio) "audio/mpeg" else "video/mp4")
+                outputFile.name
+            }
+            if (attempt.isSuccess) {
+                runCatching { tempDir.deleteRecursively() }
+                onProgress(100)
+                return@withContext attempt
+            }
+            lastError = attempt.exceptionOrNull()
+        }
+        runCatching { tempDir.deleteRecursively() }
+        Result.failure(lastError ?: IllegalStateException("Download failed"))
+    }
+
+    private fun saveToPublicDownloads(context: Context, source: File, mimeType: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, source.name)
+                put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/VM Stream")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = context.contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("Unable to create file in Downloads")
+            resolver.openOutputStream(uri)?.use { out ->
+                source.inputStream().use { input -> input.copyTo(out) }
+            } ?: error("Unable to write downloaded file")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } else {
+            @Suppress("DEPRECATION")
+            val destDir = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "VM Stream"
+            ).apply { mkdirs() }
+            val dest = File(destDir, source.name)
+            source.copyTo(dest, overwrite = true)
+            MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mimeType), null)
+        }
     }
 
     private fun parseResolvedStream(

@@ -48,6 +48,14 @@
     <string name="action_favorite">पसंदीदा सहेजें</string>
     <string name="sleep_timer_label">स्लीप टाइमर</string>
     <string name="sleep_off">बंद</string>
+    <string name="action_download">डाउनलोड</string>
+    <string name="download_dialog_title">डाउनलोड क्वालिटी</string>
+    <string name="download_video_mp4">वीडियो (MP4)</string>
+    <string name="download_audio_mp3">ऑडियो (MP3)</string>
+    <string name="download_started">डाउनलोड हो रहा है…</string>
+    <string name="download_done">Downloads/VM Stream में सेव हुआ</string>
+    <string name="download_failed">डाउनलोड विफल रहा</string>
+    <string name="action_close">बंद करें</string>
     <string name="playback_channel_name">VM Stream प्लेबैक</string>
 
     <!-- Settings -->

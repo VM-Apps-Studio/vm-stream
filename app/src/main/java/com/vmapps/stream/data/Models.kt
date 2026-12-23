@@ -13,6 +13,23 @@ enum class StreamQuality(val key: String, val maxHeight: Int) {
     }
 }
 
+enum class DownloadOption(
+    val label: String,
+    val isAudio: Boolean,
+    val maxHeight: Int = 0,
+    val audioBitrateK: Int = 0
+) {
+    VIDEO_4K("4K · 2160p", false, maxHeight = 2160),
+    VIDEO_2K("2K · 1440p", false, maxHeight = 1440),
+    VIDEO_1080("1080p HD", false, maxHeight = 1080),
+    VIDEO_720("720p HD", false, maxHeight = 720),
+    VIDEO_480("480p", false, maxHeight = 480),
+    VIDEO_360("360p", false, maxHeight = 360),
+    AUDIO_320("320 kbps", true, audioBitrateK = 320),
+    AUDIO_192("192 kbps", true, audioBitrateK = 192),
+    AUDIO_128("128 kbps", true, audioBitrateK = 128)
+}
+
 enum class StreamMode {
     VIDEO,
     AUDIO

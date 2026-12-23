@@ -124,6 +124,8 @@ class MainActivity : ComponentActivity() {
                                     onToggleFavorite = { currentStream?.let(viewModel::toggleFavorite) },
                                     onSetSpeed = viewModel::setPlaybackSpeed,
                                     onSetSleepTimer = viewModel::setSleepTimer,
+                                    onStartDownload = { opt -> currentStream?.let { s -> viewModel.startDownload(s, opt) } },
+                                    onClearDownloadStatus = viewModel::clearDownloadStatus,
                                     contentPadding = contentPadding
                                 )
                                 else -> SettingsScreen(

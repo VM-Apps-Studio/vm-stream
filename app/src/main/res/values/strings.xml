@@ -48,6 +48,14 @@
     <string name="action_favorite">Save favorite</string>
     <string name="sleep_timer_label">Sleep timer</string>
     <string name="sleep_off">Off</string>
+    <string name="action_download">Download</string>
+    <string name="download_dialog_title">Download quality</string>
+    <string name="download_video_mp4">Video (MP4)</string>
+    <string name="download_audio_mp3">Audio (MP3)</string>
+    <string name="download_started">Downloading…</string>
+    <string name="download_done">Saved to Downloads/VM Stream</string>
+    <string name="download_failed">Download failed</string>
+    <string name="action_close">Close</string>
     <string name="playback_channel_name">VM Stream Playback</string>
 
     <!-- Settings -->
