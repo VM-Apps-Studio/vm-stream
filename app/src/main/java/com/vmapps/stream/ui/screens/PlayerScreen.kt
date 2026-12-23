@@ -3,7 +3,10 @@ package com.vmapps.stream.ui.screens
 import android.app.PictureInPictureParams
 import android.os.Build
 import android.util.Rational
-import androidx.activity.compose.LocalActivity
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +75,7 @@ fun PlayerScreen(
     onSwitchQuality: (StreamQuality) -> Unit,
     contentPadding: PaddingValues
 ) {
-    val activity = LocalActivity.current
+    val activity = LocalContext.current.findActivity()
 
     Column(
         modifier = Modifier
@@ -380,4 +383,10 @@ private fun ModePill(
             )
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
