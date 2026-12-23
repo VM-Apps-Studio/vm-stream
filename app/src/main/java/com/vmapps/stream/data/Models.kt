@@ -34,10 +34,12 @@ data class ResolvedStream(
     val durationSec: Long,
     val videoUrl: String?,
     val audioUrl: String?,
+    val fallbackProgressiveUrl: String? = null,
     val isMerged: Boolean,
     val isAudioOnly: Boolean,
     val qualityLabel: String,
-    val httpHeaders: Map<String, String>,
+    val videoHeaders: Map<String, String> = emptyMap(),
+    val audioHeaders: Map<String, String> = emptyMap(),
     val sourceHost: String
 )
 

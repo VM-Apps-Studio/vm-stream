@@ -1,12 +1,11 @@
 package com.vmapps.stream.ui.screens
 
-import android.app.PictureInPictureParams
-import android.os.Build
-import android.util.Rational
 import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
-import androidx.compose.ui.platform.LocalContext
+import android.os.Build
+import android.util.Rational
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +69,7 @@ fun PlayerScreen(
     stream: ResolvedStream?,
     player: ExoPlayer?,
     isPlaying: Boolean,
+    playbackError: String?,
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
     onStop: () -> Unit,
@@ -126,7 +128,7 @@ fun PlayerScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(18.dp),
             color = Color.Black
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -161,6 +163,7 @@ fun PlayerScreen(
                         factory = { ctx ->
                             PlayerView(ctx).apply {
                                 useController = true
+                                controllerAutoShow = true
                                 this.player = player
                             }
                         },
@@ -170,7 +173,25 @@ fun PlayerScreen(
                             }
                         }
                     )
+                } else {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
+            }
+        }
+
+        playbackError?.let { err ->
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.errorContainer
+            ) {
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
             }
         }
 
@@ -184,8 +205,9 @@ fun PlayerScreen(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -195,7 +217,7 @@ fun PlayerScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f)
                 )
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -216,36 +238,77 @@ fun PlayerScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Transport controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilledTonalIconButton(onClick = { onSeekBy(-10_000L) }) {
-                    Icon(Icons.Rounded.Replay10, contentDescription = stringResource(R.string.action_replay_10))
-                }
-                Surface(
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onTogglePlay),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primary
+            // Show custom transport buttons only in Audio-Only mode (video uses PlayerView controls)
+            if (stream.isAudioOnly) {
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(R.string.action_play_pause),
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(30.dp)
-                        )
+                    FilledTonalIconButton(onClick = { onSeekBy(-10_000L) }) {
+                        Icon(Icons.Rounded.Replay10, contentDescription = stringResource(R.string.action_replay_10))
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onTogglePlay),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.action_play_pause),
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+                    FilledTonalIconButton(onClick = { onSeekBy(10_000L) }) {
+                        Icon(Icons.Rounded.Forward10, contentDescription = stringResource(R.string.action_forward_10))
+                    }
+                    FilledTonalIconButton(onClick = onStop) {
+                        Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.action_stop))
                     }
                 }
-                FilledTonalIconButton(onClick = { onSeekBy(10_000L) }) {
-                    Icon(Icons.Rounded.Forward10, contentDescription = stringResource(R.string.action_forward_10))
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Clean Video / Audio-only switcher + PiP & Stop actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ModePill(
+                            label = stringResource(R.string.mode_video),
+                            icon = Icons.Rounded.Videocam,
+                            selected = !stream.isAudioOnly,
+                            onClick = { onSwitchMode(StreamMode.VIDEO) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ModePill(
+                            label = stringResource(R.string.mode_audio),
+                            icon = Icons.Rounded.Headphones,
+                            selected = stream.isAudioOnly,
+                            onClick = { onSwitchMode(StreamMode.AUDIO) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
                 if (!stream.isAudioOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
                     FilledTonalIconButton(
@@ -261,44 +324,15 @@ fun PlayerScreen(
                         Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = stringResource(R.string.action_pip))
                     }
                 }
-                FilledTonalIconButton(onClick = onStop) {
-                    Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.action_stop))
-                }
-            }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Soft pill Video / Audio-only switch
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ModePill(
-                        label = stringResource(R.string.mode_video),
-                        icon = Icons.Rounded.Videocam,
-                        selected = !stream.isAudioOnly,
-                        onClick = { onSwitchMode(StreamMode.VIDEO) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ModePill(
-                        label = stringResource(R.string.mode_audio),
-                        icon = Icons.Rounded.Headphones,
-                        selected = stream.isAudioOnly,
-                        onClick = { onSwitchMode(StreamMode.AUDIO) },
-                        modifier = Modifier.weight(1f)
-                    )
+                if (!stream.isAudioOnly) {
+                    FilledTonalIconButton(onClick = onStop) {
+                        Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.action_stop))
+                    }
                 }
             }
 
             if (!stream.isAudioOnly) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = stringResource(R.string.quality_label),
                     style = MaterialTheme.typography.labelLarge,
@@ -350,20 +384,20 @@ fun PlayerScreen(
 @Composable
 private fun ModePill(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 10.dp),
+            modifier = Modifier.padding(vertical = 9.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -371,7 +405,7 @@ private fun ModePill(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(

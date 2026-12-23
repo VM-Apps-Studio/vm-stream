@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
             val currentStream by viewModel.currentStream.collectAsState()
             val isPlaying by viewModel.isPlaying.collectAsState()
             val activePlayer by viewModel.activePlayer.collectAsState()
+            val playbackError by viewModel.playbackError.collectAsState()
 
             val baseContext = LocalContext.current
             val localizedContext = remember(settings.languageCode, baseContext) {
@@ -77,7 +78,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        val showMini = currentStream != null && uiState.selectedTab != 1
+                        val showMini = currentStream != null && uiState.selectedTab == 0
                         val bottomInset = if (showMini) 142.dp else 82.dp
                         val contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset)
 
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
                                     stream = currentStream,
                                     player = activePlayer,
                                     isPlaying = isPlaying,
+                                    playbackError = playbackError,
                                     onTogglePlay = viewModel::togglePlayPause,
                                     onSeekBy = viewModel::seekBy,
                                     onStop = viewModel::stopPlayback,

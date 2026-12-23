@@ -30,7 +30,15 @@ object StreamExtractor {
 
     suspend fun getYtDlpVersion(context: Context): String? = withContext(Dispatchers.IO) {
         ensureInitialized(context)
-        runCatching { YoutubeDL.getInstance().version(context.applicationContext) }.getOrNull()
+        val appCtx = context.applicationContext
+        val direct = runCatching { YoutubeDL.getInstance().version(appCtx)?.trim() }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+        if (direct != null) return@withContext direct
+        runCatching {
+            val res = YoutubeDL.getInstance().execute(YoutubeDLRequest("--version"))
+            res.out.trim().lineSequence().firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+        }.getOrNull()
     }
 
     suspend fun updateYtDlp(context: Context): Result<YoutubeDL.UpdateStatus?> =
@@ -117,7 +125,7 @@ object StreamExtractor {
             val title = root.optString("title", UrlHelper.hostLabel(url))
             val uploader = root.optString("uploader", root.optString("channel", UrlHelper.hostLabel(url)))
             val duration = root.optDouble("duration", 0.0).toLong().coerceAtLeast(0L)
-            val headers = parseHeaders(root.optJSONObject("http_headers"))
+            val baseHeaders = parseHeaders(root.optJSONObject("http_headers"))
             val formats = root.optJSONArray("formats") ?: JSONArray()
 
             if (audioOnly) {
@@ -126,7 +134,7 @@ object StreamExtractor {
                 val streamUrl = bestAudio?.optString("url")?.takeIf { it.startsWith("http") }
                     ?: fallbackDirect
                     ?: error("No audio stream found")
-                val mergedHeaders = headers + parseHeaders(bestAudio?.optJSONObject("http_headers"))
+                val aHeaders = baseHeaders + parseHeaders(bestAudio?.optJSONObject("http_headers"))
                 return@runCatching ResolvedStream(
                     sourceUrl = url,
                     title = title,
@@ -137,7 +145,7 @@ object StreamExtractor {
                     isMerged = false,
                     isAudioOnly = true,
                     qualityLabel = "Audio",
-                    httpHeaders = mergedHeaders,
+                    audioHeaders = aHeaders,
                     sourceHost = UrlHelper.hostLabel(url)
                 )
             }
@@ -146,19 +154,19 @@ object StreamExtractor {
             val progressive = pickBestProgressive(formats, maxH)
             val videoOnly = pickBestVideoOnly(formats, maxH)
             val audioOnlyFmt = pickBestAudio(formats)
+            val fallbackProgUrl = progressive?.optString("url")?.takeIf { it.startsWith("http") }
 
-            // Prefer separate HD video+audio merged via Media3 MergingMediaSource when higher quality
             val progHeight = progressive?.optInt("height", 0) ?: 0
             val sepHeight = videoOnly?.optInt("height", 0) ?: 0
+            // Prefer hardware-friendly H.264/MP4 progressive if >= target; otherwise merge separate video+audio
             val useSeparate = videoOnly != null && audioOnlyFmt != null &&
                 (progressive == null || sepHeight > progHeight)
 
             if (useSeparate) {
                 val vUrl = videoOnly!!.optString("url")
                 val aUrl = audioOnlyFmt!!.optString("url")
-                val mergedHeaders = headers +
-                    parseHeaders(videoOnly.optJSONObject("http_headers")) +
-                    parseHeaders(audioOnlyFmt.optJSONObject("http_headers"))
+                val vHeaders = baseHeaders + parseHeaders(videoOnly.optJSONObject("http_headers"))
+                val aHeaders = baseHeaders + parseHeaders(audioOnlyFmt.optJSONObject("http_headers"))
                 val qLabel = if (sepHeight > 0) "${sepHeight}p" else quality.key
                 return@runCatching ResolvedStream(
                     sourceUrl = url,
@@ -167,17 +175,19 @@ object StreamExtractor {
                     durationSec = duration,
                     videoUrl = vUrl,
                     audioUrl = aUrl,
+                    fallbackProgressiveUrl = fallbackProgUrl,
                     isMerged = true,
                     isAudioOnly = false,
                     qualityLabel = qLabel,
-                    httpHeaders = mergedHeaders,
+                    videoHeaders = vHeaders,
+                    audioHeaders = aHeaders,
                     sourceHost = UrlHelper.hostLabel(url)
                 )
             }
 
             if (progressive != null) {
                 val pUrl = progressive.optString("url")
-                val mergedHeaders = headers + parseHeaders(progressive.optJSONObject("http_headers"))
+                val pHeaders = baseHeaders + parseHeaders(progressive.optJSONObject("http_headers"))
                 val qLabel = if (progHeight > 0) "${progHeight}p" else "Auto"
                 return@runCatching ResolvedStream(
                     sourceUrl = url,
@@ -189,7 +199,7 @@ object StreamExtractor {
                     isMerged = false,
                     isAudioOnly = false,
                     qualityLabel = qLabel,
-                    httpHeaders = mergedHeaders,
+                    videoHeaders = pHeaders,
                     sourceHost = UrlHelper.hostLabel(url)
                 )
             }
@@ -206,7 +216,7 @@ object StreamExtractor {
                 isMerged = false,
                 isAudioOnly = false,
                 qualityLabel = "Auto",
-                httpHeaders = headers,
+                videoHeaders = baseHeaders,
                 sourceHost = UrlHelper.hostLabel(url)
             )
         }
@@ -240,7 +250,8 @@ object StreamExtractor {
         val url = fmt.optString("url")
         if (!url.startsWith("http")) return false
         val proto = fmt.optString("protocol").lowercase()
-        return proto.isEmpty() || "http" in proto || "m3u8" in proto
+        // Exclude DASH/HLS fragment manifests in ProgressiveMediaSource; prefer direct HTTP streams
+        return proto.isEmpty() || proto == "https" || proto == "http"
     }
 
     private fun pickBestAudio(formats: JSONArray): JSONObject? {
@@ -255,7 +266,7 @@ object StreamExtractor {
             }
         }
         return candidates.maxByOrNull { f ->
-            val extBonus = if (f.optString("ext") in listOf("m4a", "mp4", "mp3", "aac")) 200 else 0
+            val extBonus = if (f.optString("ext") in listOf("m4a", "mp4", "mp3", "aac")) 500 else 0
             extBonus + f.optDouble("abr", 0.0).toInt() + f.optDouble("tbr", 0.0).toInt()
         }
     }
@@ -265,18 +276,21 @@ object StreamExtractor {
         for (i in 0 until formats.length()) {
             val f = formats.optJSONObject(i) ?: continue
             if (!isHttpPlayable(f)) continue
-            val vcodec = f.optString("vcodec", "none")
+            val vcodec = f.optString("vcodec", "none").lowercase()
             val acodec = f.optString("acodec", "none")
             val height = f.optInt("height", 0)
-            if (vcodec != "none" && acodec == "none" && height > 0) {
+            // Avoid AV1 (av01) when devices lack hardware AV1 decoders
+            if (vcodec != "none" && acodec == "none" && height > 0 && !vcodec.startsWith("av01")) {
                 candidates.add(f)
             }
         }
         val withinCap = candidates.filter { it.optInt("height", 0) <= maxHeight }
         val pool = if (withinCap.isNotEmpty()) withinCap else candidates
         return pool.maxByOrNull { f ->
-            val extBonus = if (f.optString("ext") == "mp4") 100_000 else 0
-            extBonus + (f.optInt("height", 0) * 100) + f.optDouble("tbr", 0.0).toInt()
+            val vcodec = f.optString("vcodec", "").lowercase()
+            val h264Bonus = if (vcodec.startsWith("avc1")) 500_000 else 0
+            val mp4Bonus = if (f.optString("ext") == "mp4") 100_000 else 0
+            h264Bonus + mp4Bonus + (f.optInt("height", 0) * 100) + f.optDouble("tbr", 0.0).toInt()
         }
     }
 
@@ -297,8 +311,8 @@ object StreamExtractor {
         }
         val pool = if (withinCap.isNotEmpty()) withinCap else candidates
         return pool.maxByOrNull { f ->
-            val extBonus = if (f.optString("ext") == "mp4") 100_000 else 0
-            extBonus + (f.optInt("height", 0) * 100) + f.optDouble("tbr", 0.0).toInt()
+            val mp4Bonus = if (f.optString("ext") == "mp4") 100_000 else 0
+            mp4Bonus + (f.optInt("height", 0) * 100) + f.optDouble("tbr", 0.0).toInt()
         }
     }
 }

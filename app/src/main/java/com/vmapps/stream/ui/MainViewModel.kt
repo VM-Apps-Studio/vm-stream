@@ -65,6 +65,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val currentStream: StateFlow<ResolvedStream?> = PlaybackHolder.currentStream
     val isPlaying: StateFlow<Boolean> = PlaybackHolder.isPlaying
     val activePlayer = PlaybackHolder.activePlayer
+    val playbackError: StateFlow<String?> = PlaybackHolder.playbackError
 
     private var controller: MediaController? = null
 
@@ -151,7 +152,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             StreamExtractor.resolveStream(ctx, url, targetQuality, forceAudioOnly)
                 .onSuccess { resolved ->
-                    PlaybackService.loadAndPlay(resolved, resumePositionMs)
+                    PlaybackService.loadAndPlay(ctx, resolved, resumePositionMs)
                     _uiState.value = _uiState.value.copy(
                         isExtracting = false,
                         selectedTab = 1

@@ -1,12 +1,14 @@
 package com.vmapps.stream.service
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -31,6 +33,15 @@ object PlaybackHolder {
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
+    private val _playbackError = MutableStateFlow<String?>(null)
+    val playbackError: StateFlow<String?> = _playbackError.asStateFlow()
+
+    @Volatile
+    internal var pendingStream: Pair<ResolvedStream, Long>? = null
+
+    @Volatile
+    internal var fallbackTriedForUrl: String? = null
+
     internal fun attach(player: ExoPlayer?) {
         _activePlayer.value = player
     }
@@ -41,6 +52,10 @@ object PlaybackHolder {
 
     internal fun updatePlaying(playing: Boolean) {
         _isPlaying.value = playing
+    }
+
+    internal fun updateError(message: String?) {
+        _playbackError.value = message
     }
 }
 
@@ -66,6 +81,27 @@ class PlaybackService : MediaSessionService() {
         exoPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 PlaybackHolder.updatePlaying(isPlaying)
+                if (isPlaying) PlaybackHolder.updateError(null)
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                val cur = PlaybackHolder.currentStream.value
+                val fb = cur?.fallbackProgressiveUrl
+                if (cur != null && cur.isMerged && !fb.isNullOrBlank() &&
+                    PlaybackHolder.fallbackTriedForUrl != cur.sourceUrl
+                ) {
+                    PlaybackHolder.fallbackTriedForUrl = cur.sourceUrl
+                    val downgraded = cur.copy(
+                        videoUrl = fb,
+                        audioUrl = null,
+                        fallbackProgressiveUrl = null,
+                        isMerged = false,
+                        qualityLabel = "Direct"
+                    )
+                    playOnPlayer(exoPlayer, downgraded, exoPlayer.currentPosition.coerceAtLeast(0L))
+                } else {
+                    PlaybackHolder.updateError(error.localizedMessage ?: "Playback failed")
+                }
             }
         })
 
@@ -84,6 +120,12 @@ class PlaybackService : MediaSessionService() {
             .setSessionActivity(pendingIntent)
             .build()
         PlaybackHolder.attach(exoPlayer)
+
+        // Play any stream queued before service finished starting
+        PlaybackHolder.pendingStream?.let { (stream, pos) ->
+            PlaybackHolder.pendingStream = null
+            playOnPlayer(exoPlayer, stream, pos)
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
@@ -112,19 +154,21 @@ class PlaybackService : MediaSessionService() {
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 
-        fun loadAndPlay(stream: ResolvedStream, startPositionMs: Long = 0L) {
-            val exo = PlaybackHolder.activePlayer.value ?: return
-            val headers = stream.httpHeaders
-            val userAgent = headers.entries.firstOrNull {
+        private fun buildHttpFactory(headers: Map<String, String>): DefaultHttpDataSource.Factory {
+            val ua = headers.entries.firstOrNull {
                 it.key.equals("User-Agent", ignoreCase = true)
             }?.value ?: DEFAULT_USER_AGENT
-
-            val httpFactory = DefaultHttpDataSource.Factory()
-                .setUserAgent(userAgent)
+            return DefaultHttpDataSource.Factory()
+                .setUserAgent(ua)
                 .setAllowCrossProtocolRedirects(true)
                 .setDefaultRequestProperties(headers)
                 .setConnectTimeoutMs(15_000)
                 .setReadTimeoutMs(30_000)
+        }
+
+        private fun playOnPlayer(exo: ExoPlayer, stream: ResolvedStream, startPositionMs: Long) {
+            PlaybackHolder.updateError(null)
+            PlaybackHolder.updateStream(stream)
 
             val metadata = MediaMetadata.Builder()
                 .setTitle(stream.title)
@@ -137,7 +181,8 @@ class PlaybackService : MediaSessionService() {
                         .setUri(stream.audioUrl)
                         .setMediaMetadata(metadata)
                         .build()
-                    ProgressiveMediaSource.Factory(httpFactory).createMediaSource(item)
+                    ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders))
+                        .createMediaSource(item)
                 }
                 stream.isMerged && !stream.videoUrl.isNullOrBlank() && !stream.audioUrl.isNullOrBlank() -> {
                     val videoItem = MediaItem.Builder()
@@ -147,23 +192,25 @@ class PlaybackService : MediaSessionService() {
                     val audioItem = MediaItem.Builder()
                         .setUri(stream.audioUrl)
                         .build()
-                    val factory = ProgressiveMediaSource.Factory(httpFactory)
+                    val vFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.videoHeaders))
+                    val aFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders))
                     MergingMediaSource(
-                        factory.createMediaSource(videoItem),
-                        factory.createMediaSource(audioItem)
+                        vFactory.createMediaSource(videoItem),
+                        aFactory.createMediaSource(audioItem)
                     )
                 }
                 else -> {
                     val url = stream.videoUrl ?: stream.audioUrl ?: return
+                    val headers = if (stream.videoUrl != null) stream.videoHeaders else stream.audioHeaders
                     val item = MediaItem.Builder()
                         .setUri(url)
                         .setMediaMetadata(metadata)
                         .build()
-                    ProgressiveMediaSource.Factory(httpFactory).createMediaSource(item)
+                    ProgressiveMediaSource.Factory(buildHttpFactory(headers))
+                        .createMediaSource(item)
                 }
             }
 
-            PlaybackHolder.updateStream(stream)
             exo.setMediaSource(mediaSource)
             if (startPositionMs > 0L) {
                 exo.seekTo(startPositionMs)
@@ -172,7 +219,24 @@ class PlaybackService : MediaSessionService() {
             exo.playWhenReady = true
         }
 
+        fun loadAndPlay(context: Context, stream: ResolvedStream, startPositionMs: Long = 0L) {
+            PlaybackHolder.fallbackTriedForUrl = null
+            val exo = PlaybackHolder.activePlayer.value
+            if (exo != null) {
+                playOnPlayer(exo, stream, startPositionMs)
+            } else {
+                PlaybackHolder.pendingStream = stream to startPositionMs
+                PlaybackHolder.updateStream(stream)
+                runCatching {
+                    context.startService(Intent(context, PlaybackService::class.java))
+                }
+            }
+        }
+
         fun stopPlayback() {
+            PlaybackHolder.pendingStream = null
+            PlaybackHolder.fallbackTriedForUrl = null
+            PlaybackHolder.updateError(null)
             val exo = PlaybackHolder.activePlayer.value ?: return
             exo.stop()
             exo.clearMediaItems()
