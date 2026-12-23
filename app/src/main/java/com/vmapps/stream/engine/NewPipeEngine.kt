@@ -1,6 +1,7 @@
 package com.vmapps.stream.engine
 
 import com.vmapps.stream.data.ChannelProfile
+import com.vmapps.stream.data.DownloadOption
 import com.vmapps.stream.data.PlaylistItem
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.StreamQuality
@@ -23,6 +24,16 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.VideoStream
+
+data class NewPipeDownloadTarget(
+    val title: String,
+    val videoUrl: String?,
+    val audioUrl: String,
+    val audioExt: String,
+    val needsMux: Boolean,
+    val qualityTag: String,
+    val fallbackProgressiveUrl: String? = null
+)
 
 object NewPipeEngine {
 
@@ -400,6 +411,88 @@ object NewPipeEngine {
                         viewCount = item.viewCount
                     )
                 }
+        }
+    }
+
+
+    suspend fun resolveDownloadTarget(
+        url: String,
+        option: DownloadOption
+    ): Result<NewPipeDownloadTarget> = withContext(Dispatchers.IO) {
+        val cleanUrl = url.trim()
+        runCatching {
+            ensureInitialized()
+            val info = synchronized(streamCache) { streamCache[cleanUrl] } ?: run {
+                val svc = if (isSoundCloudUrl(cleanUrl)) ServiceList.SoundCloud else ServiceList.YouTube
+                StreamInfo.getInfo(svc, cleanUrl)
+            }.also { fetched ->
+                synchronized(streamCache) {
+                    streamCache[cleanUrl] = fetched
+                }
+            }
+
+            val title = info.name.orEmpty().ifBlank { UrlHelper.hostLabel(cleanUrl) }
+            val bestAudio = pickBestAudio(info.audioStreams)
+                ?: error("No downloadable audio stream found")
+            val audioExt = bestAudio.format?.suffix?.takeIf { it.isNotBlank() } ?: "m4a"
+            val audioUrl = bestAudio.content ?: error("Empty audio stream URL")
+
+            if (option.isAudio) {
+                val bitrate = if (bestAudio.averageBitrate > 0) "${bestAudio.averageBitrate}k" else ""
+                val tag = if (bitrate.isNotBlank()) "${audioExt.uppercase()} · $bitrate" else audioExt.uppercase()
+                return@runCatching NewPipeDownloadTarget(
+                    title = title,
+                    videoUrl = null,
+                    audioUrl = audioUrl,
+                    audioExt = audioExt,
+                    needsMux = false,
+                    qualityTag = tag
+                )
+            }
+
+            val maxH = option.maxHeight
+            val progressive = pickBestProgressive(info.videoStreams, maxH)
+            val videoOnly = pickBestVideoOnly(info.videoOnlyStreams, maxH)
+            val progH = parseHeight(progressive?.resolution)
+            val sepH = parseHeight(videoOnly?.resolution)
+            val preferMux = videoOnly != null &&
+                (progressive == null || sepH > progH) &&
+                (videoOnly.format?.suffix == "mp4" || videoOnly.codec.orEmpty().lowercase().startsWith("avc1"))
+
+            if (preferMux && videoOnly != null) {
+                val qTag = if (sepH > 0) "${sepH}p MP4" else "MP4"
+                NewPipeDownloadTarget(
+                    title = title,
+                    videoUrl = videoOnly.content,
+                    audioUrl = audioUrl,
+                    audioExt = audioExt,
+                    needsMux = true,
+                    qualityTag = qTag,
+                    fallbackProgressiveUrl = progressive?.content?.takeIf { it.startsWith("http") }
+                )
+            } else if (progressive != null) {
+                val qTag = if (progH > 0) "${progH}p MP4" else "MP4"
+                NewPipeDownloadTarget(
+                    title = title,
+                    videoUrl = progressive.content,
+                    audioUrl = audioUrl,
+                    audioExt = audioExt,
+                    needsMux = false,
+                    qualityTag = qTag
+                )
+            } else if (videoOnly != null) {
+                val qTag = if (sepH > 0) "${sepH}p MP4" else "MP4"
+                NewPipeDownloadTarget(
+                    title = title,
+                    videoUrl = videoOnly.content,
+                    audioUrl = audioUrl,
+                    audioExt = audioExt,
+                    needsMux = true,
+                    qualityTag = qTag
+                )
+            } else {
+                error("No downloadable video stream found")
+            }
         }
     }
 

@@ -30,6 +30,34 @@ enum class DownloadOption(
     AUDIO_128("128 kbps", true, audioBitrateK = 128)
 }
 
+enum class DownloadStage {
+    QUEUED,
+    DOWNLOADING,
+    MUXING,
+    DONE,
+    FAILED,
+    CANCELLED
+}
+
+data class DownloadTask(
+    val id: String,
+    val title: String,
+    val sourceUrl: String,
+    val thumbnailUrl: String = "",
+    val option: DownloadOption,
+    val qualityTag: String = option.label,
+    val stage: DownloadStage = DownloadStage.QUEUED,
+    val progressPct: Int = 0,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L,
+    val speedBytesPerSec: Long = 0L,
+    val savedUri: String? = null,
+    val savedFileName: String? = null,
+    val mimeType: String = if (option.isAudio) "audio/mp4" else "video/mp4",
+    val errorMessage: String? = null,
+    val notificationId: Int = 0
+)
+
 enum class SearchPlatform(val label: String) {
     YOUTUBE("YouTube"),
     SOUNDCLOUD("SoundCloud")
@@ -145,6 +173,16 @@ object UrlHelper {
             views >= 1_000_000L -> String.format("%.1fM", views / 1_000_000.0)
             views >= 1_000L -> String.format("%.1fK", views / 1_000.0)
             else -> views.toString()
+        }
+    }
+
+    fun formatBytes(bytes: Long): String {
+        if (bytes < 0L) return ""
+        return when {
+            bytes >= 1_073_741_824L -> String.format("%.2f GB", bytes / 1_073_741_824.0)
+            bytes >= 1_048_576L -> String.format("%.1f MB", bytes / 1_048_576.0)
+            bytes >= 1_024L -> String.format("%.0f KB", bytes / 1_024.0)
+            else -> "$bytes B"
         }
     }
 

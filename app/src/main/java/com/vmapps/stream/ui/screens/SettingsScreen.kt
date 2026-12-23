@@ -422,17 +422,13 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = onDownloadInstallUpdate,
-                    enabled = !downloading
-                ) {
-                    Text(
-                        text = when {
-                            downloading -> stringResource(R.string.update_downloading_label)
-                            cached -> stringResource(R.string.update_install)
-                            else -> stringResource(R.string.update_download)
-                        }
-                    )
+                if (!downloading) {
+                    TextButton(onClick = onDownloadInstallUpdate) {
+                        Text(
+                            text = if (cached) stringResource(R.string.update_install)
+                            else stringResource(R.string.update_download)
+                        )
+                    }
                 }
             },
             dismissButton = {

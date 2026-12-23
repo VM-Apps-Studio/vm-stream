@@ -122,4 +122,18 @@
     <string name="loading_more">लोड हो रहा है…</string>
     <string name="playlist_videos_count">%1$d वीडियो</string>
     <string name="no_playlists">इस चैनल पर कोई प्लेलिस्ट नहीं मिली</string>
+    <string name="downloads_title">डाउनलोड</string>
+    <string name="downloads_channel_name">मीडिया डाउनलोड</string>
+    <string name="downloads_tab_active">सक्रिय</string>
+    <string name="downloads_tab_completed">पूर्ण</string>
+    <string name="downloads_empty_active">कोई सक्रिय डाउनलोड नहीं है</string>
+    <string name="downloads_empty_completed">अभी तक कोई डाउनलोड पूरा नहीं हुआ</string>
+    <string name="download_merging">वीडियो और ऑडियो जोड़े जा रहे हैं…</string>
+    <string name="download_cancelled">रद्द किया गया</string>
+    <string name="download_saved_folder">Downloads/VM Stream में सेव हो गया</string>
+    <string name="download_started_toast">डाउनलोड शुरू हो गया</string>
+    <string name="action_view">देखें</string>
+    <string name="action_open">खोलें</string>
+    <string name="action_share">शेयर</string>
+    <string name="action_clear">साफ़ करें</string>
 </resources>

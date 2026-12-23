@@ -111,7 +111,6 @@ fun PlayerScreen(
     onSetSpeed: (Float) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
     onStartDownload: (DownloadOption) -> Unit,
-    onClearDownloadStatus: () -> Unit,
     onPlayRelated: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenChannel: (String, String) -> Unit,
@@ -259,27 +258,102 @@ fun PlayerScreen(
                 if (state.isExtracting) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 } else if (stream != null && stream.isAudioOnly) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(
-                            modifier = Modifier
-                                .size(68.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.GraphicEq,
-                                contentDescription = stringResource(R.string.mode_audio),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(34.dp)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (stream.thumbnailUrl.isNotBlank()) {
+                            ThumbnailImage(
+                                url = stream.thumbnailUrl,
+                                modifier = Modifier.fillMaxSize()
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = stringResource(R.string.audio_stream_badge),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.9f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.58f))
                         )
+                        // Subtle Audio badge at top-left
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(10.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color.Black.copy(alpha = 0.55f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.GraphicEq,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.audio_stream_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                        // Controls inside the 16:9 card (matches video player ergonomics)
+                        Row(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onSeekBy(-10_000L) },
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.5f)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Replay10,
+                                        contentDescription = stringResource(R.string.action_replay_10),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onTogglePlay),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = stringResource(R.string.action_play_pause),
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onSeekBy(10_000L) },
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.5f)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Forward10,
+                                        contentDescription = stringResource(R.string.action_forward_10),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 } else if (player != null) {
                     AndroidView(
@@ -408,43 +482,6 @@ fun PlayerScreen(
                 )
             }
 
-            // Show custom transport buttons only in Audio-Only mode (video uses PlayerView controls)
-            if (stream.isAudioOnly) {
-                Spacer(modifier = Modifier.height(18.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    FilledTonalIconButton(onClick = { onSeekBy(-10_000L) }) {
-                        Icon(Icons.Rounded.Replay10, contentDescription = stringResource(R.string.action_replay_10))
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onTogglePlay),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.action_play_pause),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                    }
-                    FilledTonalIconButton(onClick = { onSeekBy(10_000L) }) {
-                        Icon(Icons.Rounded.Forward10, contentDescription = stringResource(R.string.action_forward_10))
-                    }
-                    FilledTonalIconButton(onClick = onStop) {
-                        Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.action_stop))
-                    }
-                }
-            }
-
             Spacer(modifier = Modifier.height(16.dp))
 
             // Single sleek horizontal action bar (YouTube-style, zero clutter)
@@ -492,7 +529,7 @@ fun PlayerScreen(
                     icon = Icons.Rounded.Download,
                     label = stringResource(R.string.action_download),
                     selected = false,
-                    enabled = !state.isDownloading,
+                    enabled = true,
                     onClick = { showDownloadDialog = true }
                 )
                 ActionChipPill(
@@ -526,60 +563,6 @@ fun PlayerScreen(
                             }
                         }
                     )
-                }
-                if (!stream.isAudioOnly) {
-                    ActionChipPill(
-                        icon = Icons.Rounded.Stop,
-                        label = stringResource(R.string.action_stop),
-                        selected = false,
-                        onClick = onStop
-                    )
-                }
-            }
-
-            if (state.isDownloading || state.downloadStatus != null) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (state.downloadStatus == "FAILED") MaterialTheme.colorScheme.errorContainer
-                    else MaterialTheme.colorScheme.primaryContainer
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val msg = when {
-                            state.isDownloading -> "${stringResource(R.string.download_started)} ${state.downloadProgress}%"
-                            state.downloadStatus == "DONE" -> stringResource(R.string.download_done)
-                            else -> {
-                                val base = stringResource(R.string.download_failed)
-                                val detail = state.downloadErrorDetail
-                                if (!detail.isNullOrBlank()) "$base · $detail" else base
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = msg,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (state.downloadStatus == "FAILED") MaterialTheme.colorScheme.onErrorContainer
-                                else MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            if (!state.isDownloading) {
-                                TextButton(onClick = onClearDownloadStatus) {
-                                    Text(stringResource(R.string.action_close))
-                                }
-                            }
-                        }
-                        if (state.isDownloading) {
-                            LinearProgressIndicator(
-                                progress = { state.downloadProgress / 100f },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
                 }
             }
 

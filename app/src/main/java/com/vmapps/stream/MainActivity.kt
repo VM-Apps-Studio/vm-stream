@@ -2,6 +2,7 @@ package com.vmapps.stream
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -14,7 +15,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +55,7 @@ import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.MainViewModel
 import com.vmapps.stream.ui.components.MiniPlayerBar
 import com.vmapps.stream.ui.screens.ChannelOverlay
+import com.vmapps.stream.ui.screens.DownloadsOverlay
 import com.vmapps.stream.ui.screens.HomeSearchScreen
 import com.vmapps.stream.ui.screens.PlayerScreen
 import com.vmapps.stream.ui.screens.SettingsScreen
@@ -155,6 +164,7 @@ class MainActivity : ComponentActivity() {
                                     history = history,
                                     favorites = favorites,
                                     onSelectPlatform = viewModel::selectSearchPlatform,
+                                    onOpenDownloads = viewModel::openDownloads,
                                     onOpenSettings = { viewModel.selectTab(2) },
                                     onClearHistory = viewModel::clearHistory,
                                     onClipboardError = {
@@ -195,7 +205,6 @@ class MainActivity : ComponentActivity() {
                                     onSetSpeed = viewModel::setPlaybackSpeed,
                                     onSetSleepTimer = viewModel::setSleepTimer,
                                     onStartDownload = { opt -> currentStream?.let { s -> viewModel.startDownload(s, opt) } },
-                                    onClearDownloadStatus = viewModel::clearDownloadStatus,
                                     onPlayRelated = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
                                     onOpenSearch = { viewModel.selectTab(0) },
                                     onOpenChannel = { url, name -> viewModel.openChannel(url, name) },
@@ -237,6 +246,83 @@ class MainActivity : ComponentActivity() {
                                         viewModel.playUrl(url, forceAudioOnly = false)
                                     }
                                 )
+                            }
+
+                            if (uiState.showDownloads) {
+                                DownloadsOverlay(
+                                    tasks = uiState.downloadTasks,
+                                    bottomInset = if (showMini) 84.dp else 16.dp,
+                                    onClose = viewModel::closeDownloads,
+                                    onCancelTask = viewModel::cancelDownload,
+                                    onRetryTask = viewModel::retryDownload,
+                                    onRemoveTask = viewModel::removeDownloadTask,
+                                    onClearCompleted = viewModel::clearCompletedDownloads
+                                )
+                            }
+
+                            uiState.downloadToastText?.let { toastMsg ->
+                                LaunchedEffect(toastMsg, uiState.downloadToastIsDone) {
+                                    delay(4500L)
+                                    viewModel.dismissDownloadToast()
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                        .padding(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            bottom = if (showMini) 82.dp else 16.dp
+                                        )
+                                        .fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.inverseSurface,
+                                    shadowElevation = 6.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = toastMsg,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (uiState.downloadToastIsDone && !uiState.downloadToastUri.isNullOrBlank()) {
+                                            TextButton(onClick = {
+                                                val u = uiState.downloadToastUri!!
+                                                val m = uiState.downloadToastMime ?: "video/mp4"
+                                                viewModel.dismissDownloadToast()
+                                                runCatching {
+                                                    startActivity(
+                                                        Intent(Intent.ACTION_VIEW).apply {
+                                                            setDataAndType(Uri.parse(u), m)
+                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                        }
+                                                    )
+                                                }
+                                            }) {
+                                                Text(
+                                                    text = stringResource(R.string.action_open),
+                                                    color = MaterialTheme.colorScheme.inversePrimary
+                                                )
+                                            }
+                                        } else {
+                                            TextButton(onClick = {
+                                                viewModel.openDownloads()
+                                            }) {
+                                                Text(
+                                                    text = stringResource(R.string.action_view),
+                                                    color = MaterialTheme.colorScheme.inversePrimary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             if (showMini && currentStream != null) {

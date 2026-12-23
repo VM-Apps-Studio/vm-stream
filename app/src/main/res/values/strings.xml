@@ -122,4 +122,18 @@
     <string name="loading_more">Loading…</string>
     <string name="playlist_videos_count">%1$d videos</string>
     <string name="no_playlists">No playlists found on this channel</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_channel_name">Media downloads</string>
+    <string name="downloads_tab_active">Active</string>
+    <string name="downloads_tab_completed">Completed</string>
+    <string name="downloads_empty_active">No active downloads</string>
+    <string name="downloads_empty_completed">No completed downloads yet</string>
+    <string name="download_merging">Merging video &amp; audio…</string>
+    <string name="download_cancelled">Cancelled</string>
+    <string name="download_saved_folder">Saved to Downloads/VM Stream</string>
+    <string name="download_started_toast">Download started</string>
+    <string name="action_view">View</string>
+    <string name="action_open">Open</string>
+    <string name="action_share">Share</string>
+    <string name="action_clear">Clear</string>
 </resources>

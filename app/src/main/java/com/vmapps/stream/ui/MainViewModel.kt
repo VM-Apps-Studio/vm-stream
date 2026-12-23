@@ -9,6 +9,12 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import com.vmapps.stream.data.ChannelProfile
 import com.vmapps.stream.data.DownloadOption
+import com.vmapps.stream.data.DownloadStage
+import com.vmapps.stream.data.DownloadTask
+import com.vmapps.stream.engine.DownloadNotificationHelper
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import com.vmapps.stream.data.HistoryStore
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.SavedStreamItem
@@ -49,10 +55,12 @@ data class StreamUiState(
     val activeQuality: StreamQuality = StreamQuality.Q720,
     val playbackSpeed: Float = 1.0f,
     val sleepMinutes: Int = 0,
-    val isDownloading: Boolean = false,
-    val downloadProgress: Int = 0,
-    val downloadStatus: String? = null,
-    val downloadErrorDetail: String? = null,
+    val downloadTasks: List<DownloadTask> = emptyList(),
+    val showDownloads: Boolean = false,
+    val downloadToastText: String? = null,
+    val downloadToastIsDone: Boolean = false,
+    val downloadToastUri: String? = null,
+    val downloadToastMime: String? = null,
     val errorMessage: String? = null,
     val ytDlpVersion: String? = null,
     val ytDlpChecked: Boolean = false,
@@ -82,6 +90,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val history: StateFlow<List<SavedStreamItem>> = historyStore.history
     val favorites: StateFlow<List<SavedStreamItem>> = historyStore.favorites
     private var sleepJob: Job? = null
+    private val downloadJobs = mutableMapOf<String, Job>()
+    private val notifIdSeq = AtomicInteger(4000)
     val settings: StateFlow<StreamSettings> = prefs.settingsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -331,36 +341,190 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openDownloads() {
+        _uiState.value = _uiState.value.copy(showDownloads = true, downloadToastText = null)
+    }
+
+    fun closeDownloads() {
+        _uiState.value = _uiState.value.copy(showDownloads = false)
+    }
+
+    fun dismissDownloadToast() {
+        _uiState.value = _uiState.value.copy(
+            downloadToastText = null,
+            downloadToastIsDone = false,
+            downloadToastUri = null,
+            downloadToastMime = null
+        )
+    }
+
     fun startDownload(stream: ResolvedStream, option: DownloadOption) {
-        if (_uiState.value.isDownloading) return
+        val taskId = UUID.randomUUID().toString()
+        val notifId = notifIdSeq.incrementAndGet()
+        val task = DownloadTask(
+            id = taskId,
+            title = stream.title.ifBlank { UrlHelper.hostLabel(stream.sourceUrl) },
+            sourceUrl = stream.sourceUrl,
+            thumbnailUrl = stream.thumbnailUrl,
+            option = option,
+            qualityTag = option.label,
+            stage = DownloadStage.DOWNLOADING,
+            notificationId = notifId
+        )
+        _uiState.value = _uiState.value.copy(
+            downloadTasks = listOf(task) + _uiState.value.downloadTasks,
+            downloadToastText = getApplication<Application>().getString(com.vmapps.stream.R.string.download_started_toast),
+            downloadToastIsDone = false,
+            downloadToastUri = null,
+            downloadToastMime = null
+        )
+        launchDownloadTask(task)
+    }
+
+    fun retryDownload(task: DownloadTask) {
+        val updated = task.copy(
+            stage = DownloadStage.DOWNLOADING,
+            progressPct = 0,
+            downloadedBytes = 0L,
+            totalBytes = -1L,
+            speedBytesPerSec = 0L,
+            errorMessage = null
+        )
+        updateTask(updated.id) { updated }
+        launchDownloadTask(updated)
+    }
+
+    fun cancelDownload(taskId: String) {
+        downloadJobs.remove(taskId)?.cancel()
         val ctx = getApplication<Application>()
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                isDownloading = true,
-                downloadProgress = 0,
-                downloadStatus = "STARTED",
-                downloadErrorDetail = null
-            )
-            StreamExtractor.downloadMedia(ctx, stream.sourceUrl, option) { pct ->
-                _uiState.value = _uiState.value.copy(downloadProgress = pct)
-            }.onSuccess {
-                _uiState.value = _uiState.value.copy(
-                    isDownloading = false,
-                    downloadProgress = 100,
-                    downloadStatus = "DONE"
-                )
-            }.onFailure { err ->
-                _uiState.value = _uiState.value.copy(
-                    isDownloading = false,
-                    downloadStatus = "FAILED",
-                    downloadErrorDetail = err.message ?: err::class.java.simpleName
-                )
-            }
+        _uiState.value.downloadTasks.firstOrNull { it.id == taskId }?.let { t ->
+            DownloadNotificationHelper.cancel(ctx, t.notificationId)
+        }
+        updateTask(taskId) {
+            it.copy(stage = DownloadStage.CANCELLED, speedBytesPerSec = 0L)
         }
     }
 
-    fun clearDownloadStatus() {
-        _uiState.value = _uiState.value.copy(downloadStatus = null, downloadProgress = 0, downloadErrorDetail = null)
+    fun removeDownloadTask(taskId: String) {
+        downloadJobs.remove(taskId)?.cancel()
+        val ctx = getApplication<Application>()
+        _uiState.value.downloadTasks.firstOrNull { it.id == taskId }?.let { t ->
+            DownloadNotificationHelper.cancel(ctx, t.notificationId)
+        }
+        _uiState.value = _uiState.value.copy(
+            downloadTasks = _uiState.value.downloadTasks.filterNot { it.id == taskId }
+        )
+    }
+
+    fun clearCompletedDownloads() {
+        _uiState.value = _uiState.value.copy(
+            downloadTasks = _uiState.value.downloadTasks.filterNot { it.stage == DownloadStage.DONE }
+        )
+    }
+
+    private fun updateTask(taskId: String, transform: (DownloadTask) -> DownloadTask) {
+        _uiState.value = _uiState.value.copy(
+            downloadTasks = _uiState.value.downloadTasks.map { if (it.id == taskId) transform(it) else it }
+        )
+    }
+
+    private fun launchDownloadTask(task: DownloadTask) {
+        downloadJobs[task.id]?.cancel()
+        val ctx = getApplication<Application>()
+        DownloadNotificationHelper.showProgress(
+            context = ctx,
+            notificationId = task.notificationId,
+            title = task.title,
+            subText = "0%",
+            percent = 0,
+            indeterminate = true
+        )
+        val job = viewModelScope.launch {
+            StreamExtractor.downloadSmart(
+                context = ctx,
+                url = task.sourceUrl,
+                titleHint = task.title,
+                option = task.option
+            ) { progress ->
+                updateTask(task.id) { cur ->
+                    cur.copy(
+                        stage = progress.stage,
+                        progressPct = progress.percent,
+                        downloadedBytes = progress.downloadedBytes,
+                        totalBytes = progress.totalBytes,
+                        speedBytesPerSec = progress.speedBytesPerSec
+                    )
+                }
+                val isMux = progress.stage == DownloadStage.MUXING
+                val sub = if (isMux) {
+                    ctx.getString(com.vmapps.stream.R.string.download_merging)
+                } else {
+                    buildString {
+                        if (progress.downloadedBytes > 0L) {
+                            append(UrlHelper.formatBytes(progress.downloadedBytes))
+                            if (progress.totalBytes > 0L) {
+                                append(" / ")
+                                append(UrlHelper.formatBytes(progress.totalBytes))
+                            }
+                            append(" · ")
+                        }
+                        append("${progress.percent}%")
+                    }
+                }
+                DownloadNotificationHelper.showProgress(
+                    context = ctx,
+                    notificationId = task.notificationId,
+                    title = task.title,
+                    subText = sub,
+                    percent = progress.percent,
+                    indeterminate = isMux || (progress.downloadedBytes == 0L && progress.totalBytes <= 0L)
+                )
+            }.onSuccess { saved ->
+                updateTask(task.id) { cur ->
+                    cur.copy(
+                        stage = DownloadStage.DONE,
+                        progressPct = 100,
+                        downloadedBytes = saved.sizeBytes,
+                        totalBytes = saved.sizeBytes,
+                        speedBytesPerSec = 0L,
+                        savedUri = saved.uriString,
+                        savedFileName = saved.fileName,
+                        mimeType = saved.mimeType,
+                        qualityTag = saved.qualityTag.ifBlank { cur.qualityTag }
+                    )
+                }
+                DownloadNotificationHelper.showCompleted(
+                    context = ctx,
+                    notificationId = task.notificationId,
+                    title = task.title,
+                    uriString = saved.uriString,
+                    mimeType = saved.mimeType
+                )
+                _uiState.value = _uiState.value.copy(
+                    downloadToastText = ctx.getString(com.vmapps.stream.R.string.download_saved_folder),
+                    downloadToastIsDone = true,
+                    downloadToastUri = saved.uriString,
+                    downloadToastMime = saved.mimeType
+                )
+            }.onFailure { err ->
+                if (err is CancellationException) {
+                    DownloadNotificationHelper.cancel(ctx, task.notificationId)
+                    updateTask(task.id) { it.copy(stage = DownloadStage.CANCELLED, speedBytesPerSec = 0L) }
+                } else {
+                    val msg = err.message ?: err::class.java.simpleName
+                    DownloadNotificationHelper.showFailed(ctx, task.notificationId, task.title, msg)
+                    updateTask(task.id) {
+                        it.copy(
+                            stage = DownloadStage.FAILED,
+                            speedBytesPerSec = 0L,
+                            errorMessage = msg
+                        )
+                    }
+                }
+            }
+            downloadJobs.remove(task.id)
+        }
+        downloadJobs[task.id] = job
     }
 
 
@@ -450,6 +614,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopPlayback() {
         PlaybackService.stopPlayback()
+        _uiState.value = _uiState.value.copy(selectedTab = 0, activeChannel = null)
     }
 
     fun refreshEngineInfo() {

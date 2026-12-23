@@ -234,12 +234,50 @@ object StreamExtractor {
         Result.failure(lastError ?: IllegalStateException("Unable to resolve stream"))
     }
 
+    suspend fun downloadSmart(
+        context: Context,
+        url: String,
+        titleHint: String,
+        option: DownloadOption,
+        onProgress: (DownloadProgressUpdate) -> Unit
+    ): Result<SavedDownload> = withContext(Dispatchers.IO) {
+        val cleanUrl = url.trim()
+        val canUseNewPipe = isYouTubeUrl(cleanUrl) || NewPipeEngine.isSoundCloudUrl(cleanUrl)
+        if (canUseNewPipe) {
+            val npRes = DirectDownloader.downloadViaNewPipe(
+                context = context,
+                sourceUrl = cleanUrl,
+                titleHint = titleHint,
+                option = option,
+                onProgress = onProgress
+            )
+            if (npRes.isSuccess) return@withContext npRes
+            // If cancelled by user, do not fall back to yt-dlp
+            if (npRes.exceptionOrNull() is kotlinx.coroutines.CancellationException) {
+                return@withContext npRes
+            }
+        }
+
+        // Fallback to yt-dlp for Instagram / Facebook / X / Reddit / other direct links
+        val ytRes = downloadMedia(context, cleanUrl, option) { pct ->
+            onProgress(
+                DownloadProgressUpdate(
+                    percent = pct,
+                    downloadedBytes = 0L,
+                    totalBytes = -1L,
+                    speedBytesPerSec = 0L
+                )
+            )
+        }
+        ytRes
+    }
+
     suspend fun downloadMedia(
         context: Context,
         url: String,
         option: DownloadOption,
         onProgress: (Int) -> Unit
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<SavedDownload> = withContext(Dispatchers.IO) {
         ensureInitialized(context).getOrElse { return@withContext Result.failure(it) }
         val appCtx = context.applicationContext
         val tempDir = File(appCtx.cacheDir, "vm_dl_temp").apply {
@@ -286,8 +324,7 @@ object StreamExtractor {
                     ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
                     ?.maxByOrNull { it.lastModified() }
                     ?: error("Downloaded file not found")
-                saveToPublicDownloads(appCtx, outputFile, if (option.isAudio) "audio/mpeg" else "video/mp4")
-                outputFile.name
+                DirectDownloader.saveToPublicDownloads(appCtx, outputFile, if (option.isAudio) "audio/mpeg" else "video/mp4", option.label)
             }
             if (attempt.isSuccess) {
                 runCatching { tempDir.deleteRecursively() }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Favorite
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vmapps.stream.R
+import com.vmapps.stream.data.DownloadStage
 import com.vmapps.stream.data.SavedStreamItem
 import com.vmapps.stream.data.SearchPlatform
 import com.vmapps.stream.data.StreamSearchResult
@@ -76,6 +78,7 @@ fun HomeSearchScreen(
     history: List<SavedStreamItem>,
     favorites: List<SavedStreamItem>,
     onSelectPlatform: (SearchPlatform) -> Unit,
+    onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onClearHistory: () -> Unit,
     onClipboardError: () -> Unit,
@@ -105,12 +108,39 @@ fun HomeSearchScreen(
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            IconButton(onClick = onOpenSettings) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = stringResource(R.string.tab_settings),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val activeDlCount = state.downloadTasks.count {
+                    it.stage == DownloadStage.QUEUED ||
+                        it.stage == DownloadStage.DOWNLOADING ||
+                        it.stage == DownloadStage.MUXING
+                }
+                Box {
+                    IconButton(onClick = onOpenDownloads) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = stringResource(R.string.downloads_title),
+                            tint = if (activeDlCount > 0) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (activeDlCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 8.dp, end = 8.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(
+                        imageVector = Icons.Rounded.Settings,
+                        contentDescription = stringResource(R.string.tab_settings),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
 
