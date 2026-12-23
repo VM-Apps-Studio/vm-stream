@@ -63,6 +63,7 @@ fun SettingsScreen(
     onSelectQuality: (StreamQuality) -> Unit,
     onToggleBackgroundAudio: (Boolean) -> Unit,
     onToggleAudioOnlyDefault: (Boolean) -> Unit,
+    onSelectClipboardExpiry: (Int) -> Unit,
     onUpdateYtDlp: () -> Unit,
     onCheckAppUpdate: () -> Unit,
     onDownloadInstallUpdate: () -> Unit,
@@ -272,6 +273,46 @@ fun SettingsScreen(
                     checked = settings.audioOnlyDefault,
                     onCheckedChange = onToggleAudioOnlyDefault
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.clipboard_timer_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        0 to R.string.sleep_off,
+                        1 to R.string.clipboard_timer_1m,
+                        5 to R.string.clipboard_timer_5m,
+                        15 to R.string.clipboard_timer_15m
+                    ).forEach { (mins, res) ->
+                        val selected = settings.clipboardExpiryMinutes == mins
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectClipboardExpiry(mins) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(res),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 

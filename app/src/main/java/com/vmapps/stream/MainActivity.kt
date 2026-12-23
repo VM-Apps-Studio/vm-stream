@@ -1,6 +1,8 @@
 package com.vmapps.stream
 
 import android.Manifest
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.content.pm.PackageManager
@@ -170,6 +172,9 @@ class MainActivity : ComponentActivity() {
                                     onOpenDownloads = viewModel::openDownloads,
                                     onOpenSettings = { viewModel.selectTab(2) },
                                     onClearHistory = viewModel::clearHistory,
+                                    onPlayClipboardVideo = { viewModel.consumeClipboardLink(forceAudioOnly = false) },
+                                    onPlayClipboardAudio = { viewModel.consumeClipboardLink(forceAudioOnly = true) },
+                                    onDismissClipboard = viewModel::dismissClipboardLink,
                                     onClipboardError = {
                                         Toast.makeText(
                                             localizedContext,
@@ -221,6 +226,7 @@ class MainActivity : ComponentActivity() {
                                     onSelectQuality = viewModel::setDefaultQuality,
                                     onToggleBackgroundAudio = viewModel::setBackgroundAudio,
                                     onToggleAudioOnlyDefault = viewModel::setAudioOnlyDefault,
+                                    onSelectClipboardExpiry = viewModel::setClipboardExpiryMinutes,
                                     onUpdateYtDlp = viewModel::updateYtDlp,
                                     onCheckAppUpdate = viewModel::checkForAppUpdate,
                                     onDownloadInstallUpdate = viewModel::downloadOrInstallUpdate,
@@ -275,6 +281,48 @@ class MainActivity : ComponentActivity() {
                                     onRemoveTask = viewModel::removeDownloadTask,
                                     onClearCompleted = viewModel::clearCompletedDownloads
                                 )
+                            }
+
+                            uiState.resumeToastText?.let { rMsg ->
+                                LaunchedEffect(rMsg) {
+                                    delay(4500L)
+                                    viewModel.dismissResumeToast()
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                        .padding(
+                                            start = 16.dp,
+                                            end = 16.dp,
+                                            bottom = if (showMini) 82.dp else 16.dp
+                                        )
+                                        .fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.inverseSurface,
+                                    shadowElevation = 6.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = rMsg,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(onClick = viewModel::restartFromBeginning) {
+                                            Text(
+                                                text = stringResource(R.string.action_start_over),
+                                                color = MaterialTheme.colorScheme.inversePrimary
+                                            )
+                                        }
+                                    }
+                                }
                             }
 
                             uiState.downloadToastText?.let { toastMsg ->
@@ -375,9 +423,19 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    override fun onPause() {
+        super.onPause()
+        viewModel.saveCurrentProgressNow()
+    }
+
     override fun onResume() {
         super.onResume()
         AppUpdateChecker.resumePendingInstallIfReady(this)
+        window.decorView.post {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+            viewModel.onClipboardUrlDetected(clipText)
+        }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {

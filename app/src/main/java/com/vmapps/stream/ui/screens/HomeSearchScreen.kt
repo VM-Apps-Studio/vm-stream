@@ -84,6 +84,9 @@ fun HomeSearchScreen(
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onClearHistory: () -> Unit,
+    onPlayClipboardVideo: () -> Unit,
+    onPlayClipboardAudio: () -> Unit,
+    onDismissClipboard: () -> Unit,
     onClipboardError: () -> Unit,
     contentPadding: PaddingValues
 ) {
@@ -266,6 +269,70 @@ fun HomeSearchScreen(
             }
         }
 
+
+        val detectedUrl = state.detectedClipboardUrl
+        if (!detectedUrl.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.clipboard_link_found, state.detectedClipboardHost),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = detectedUrl,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(onClick = onPlayClipboardVideo, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = stringResource(R.string.mode_video),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    IconButton(onClick = onPlayClipboardAudio, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Headphones,
+                            contentDescription = stringResource(R.string.mode_audio),
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    IconButton(onClick = onDismissClipboard, modifier = Modifier.size(30.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.action_close),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+        }
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(
@@ -518,6 +585,25 @@ private fun SearchResultCard(
                     contentDescription = item.title,
                     modifier = Modifier.fillMaxSize()
                 )
+                val progFrac = if (item.durationSec > 0L && item.lastPositionMs > 0L) {
+                    (item.lastPositionMs.toFloat() / (item.durationSec * 1000f)).coerceIn(0f, 1f)
+                } else 0f
+                if (progFrac > 0.02f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progFrac)
+                                .height(3.dp)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                }
                 val badgeDur = UrlHelper.formatDuration(item.durationSec)
                 if (badgeDur.isNotBlank()) {
                     Surface(

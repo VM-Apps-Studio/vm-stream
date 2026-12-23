@@ -141,4 +141,11 @@
     <string name="history_clear_title">हिस्ट्री साफ़ करें?</string>
     <string name="history_clear_message">देखी गई सभी वीडियो हिस्ट्री से हटा दी जाएँगी।</string>
     <string name="action_remove">हटाएँ</string>
+    <string name="clipboard_link_found">%1$s लिंक मिला</string>
+    <string name="clipboard_timer_label">कॉपी लिंक की वैधता</string>
+    <string name="clipboard_timer_1m">1 मि</string>
+    <string name="clipboard_timer_5m">5 मि</string>
+    <string name="clipboard_timer_15m">15 मि</string>
+    <string name="resumed_from_format">%1$s से फिर शुरू हुआ</string>
+    <string name="action_start_over">शुरू से</string>
 </resources>

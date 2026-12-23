@@ -58,6 +58,9 @@ data class StreamUiState(
     val downloadTasks: List<DownloadTask> = emptyList(),
     val showDownloads: Boolean = false,
     val showHistory: Boolean = false,
+    val detectedClipboardUrl: String? = null,
+    val detectedClipboardHost: String = "",
+    val resumeToastText: String? = null,
     val downloadToastText: String? = null,
     val downloadToastIsDone: Boolean = false,
     val downloadToastUri: String? = null,
@@ -91,6 +94,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val history: StateFlow<List<SavedStreamItem>> = historyStore.history
     val favorites: StateFlow<List<SavedStreamItem>> = historyStore.favorites
     private var sleepJob: Job? = null
+    private var progressSaverJob: Job? = null
+    private var lastHandledClipboardUrl: String? = null
+    private var clipboardDetectedAtMs: Long = 0L
     private val downloadJobs = mutableMapOf<String, Job>()
     private val notifIdSeq = AtomicInteger(4000)
     val settings: StateFlow<StreamSettings> = prefs.settingsFlow.stateIn(
@@ -223,7 +229,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             StreamExtractor.resolveStream(ctx, url, targetQuality, forceAudioOnly, clientIndex, useCache)
                 .onSuccess { resolved ->
-                    PlaybackService.loadAndPlay(ctx, resolved, resumePositionMs)
+                    val savedPos = if (resumePositionMs == 0L) {
+                        historyStore.getSavedPosition(resolved.sourceUrl)
+                    } else 0L
+                    val durMs = resolved.durationSec * 1000L
+                    val shouldAutoResume = resumePositionMs == 0L && savedPos >= 5_000L && (durMs <= 0L || savedPos < durMs - 10_000L)
+                    val startAt = if (resumePositionMs > 0L) resumePositionMs else if (shouldAutoResume) savedPos else 0L
+                    PlaybackService.loadAndPlay(ctx, resolved, startAt)
+                    startProgressSaver()
+                    val resumeLabel = if (shouldAutoResume) {
+                        ctx.getString(com.vmapps.stream.R.string.resumed_from_format, UrlHelper.formatDuration(savedPos / 1000L))
+                    } else null
                     historyStore.addToHistory(
                         SavedStreamItem(
                             url = resolved.sourceUrl,
@@ -244,7 +260,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.value = _uiState.value.copy(
                         isExtracting = false,
                         selectedTab = 1,
-                        searchPlatform = detectedPlatform
+                        searchPlatform = detectedPlatform,
+                        resumeToastText = resumeLabel
                     )
                 }
                 .onFailure { err ->
@@ -633,9 +650,84 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun saveCurrentProgressNow() {
+        val stream = currentStream.value ?: return
+        val p = activePlayer.value ?: return
+        val pos = p.currentPosition
+        if (pos > 0L) {
+            historyStore.updateProgress(stream.sourceUrl, pos, stream.durationSec)
+        }
+    }
+
+    private fun startProgressSaver() {
+        progressSaverJob?.cancel()
+        progressSaverJob = viewModelScope.launch {
+            while (true) {
+                delay(3_000L)
+                saveCurrentProgressNow()
+            }
+        }
+    }
+
+    fun restartFromBeginning() {
+        activePlayer.value?.seekTo(0L)
+        currentStream.value?.let { s ->
+            historyStore.updateProgress(s.sourceUrl, 0L, s.durationSec)
+        }
+        _uiState.value = _uiState.value.copy(resumeToastText = null)
+    }
+
+    fun dismissResumeToast() {
+        _uiState.value = _uiState.value.copy(resumeToastText = null)
+    }
+
+    fun onClipboardUrlDetected(rawText: String?) {
+        val expiryMin = settings.value.clipboardExpiryMinutes
+        if (expiryMin <= 0) {
+            _uiState.value = _uiState.value.copy(detectedClipboardUrl = null, detectedClipboardHost = "")
+            return
+        }
+        val now = System.currentTimeMillis()
+        val maxAgeMs = expiryMin * 60_000L
+        val curUrl = _uiState.value.detectedClipboardUrl
+        if (curUrl != null && now - clipboardDetectedAtMs > maxAgeMs) {
+            _uiState.value = _uiState.value.copy(detectedClipboardUrl = null, detectedClipboardHost = "")
+        }
+        val extracted = UrlHelper.extractFirstUrl(rawText) ?: return
+        if (extracted == lastHandledClipboardUrl) return
+        if (extracted == currentStream.value?.sourceUrl) return
+        clipboardDetectedAtMs = now
+        _uiState.value = _uiState.value.copy(
+            detectedClipboardUrl = extracted,
+            detectedClipboardHost = UrlHelper.hostLabel(extracted)
+        )
+    }
+
+    fun dismissClipboardLink() {
+        lastHandledClipboardUrl = _uiState.value.detectedClipboardUrl
+        _uiState.value = _uiState.value.copy(detectedClipboardUrl = null, detectedClipboardHost = "")
+    }
+
+    fun consumeClipboardLink(forceAudioOnly: Boolean) {
+        val url = _uiState.value.detectedClipboardUrl ?: return
+        lastHandledClipboardUrl = url
+        _uiState.value = _uiState.value.copy(
+            detectedClipboardUrl = null,
+            detectedClipboardHost = "",
+            query = url
+        )
+        playUrl(url, forceAudioOnly = forceAudioOnly)
+    }
+
+    fun setClipboardExpiryMinutes(minutes: Int) {
+        viewModelScope.launch { prefs.setClipboardExpiryMinutes(minutes) }
+    }
+
     fun stopPlayback() {
+        saveCurrentProgressNow()
+        progressSaverJob?.cancel()
         PlaybackService.stopPlayback()
-        _uiState.value = _uiState.value.copy(selectedTab = 0, activeChannel = null)
+        _uiState.value = _uiState.value.copy(selectedTab = 0, activeChannel = null, resumeToastText = null)
     }
 
     fun refreshEngineInfo() {

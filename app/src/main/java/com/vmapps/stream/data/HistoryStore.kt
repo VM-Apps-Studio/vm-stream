@@ -15,7 +15,8 @@ data class SavedStreamItem(
     val sourceHost: String,
     val isAudioOnly: Boolean = false,
     val thumbnailUrl: String = "",
-    val watchedAtMs: Long = 0L
+    val watchedAtMs: Long = 0L,
+    val lastPositionMs: Long = 0L
 )
 
 class HistoryStore(context: Context) {
@@ -28,7 +29,27 @@ class HistoryStore(context: Context) {
     val favorites: StateFlow<List<SavedStreamItem>> = _favorites.asStateFlow()
 
     fun addToHistory(item: SavedStreamItem) {
-        val updated = listOf(item) + _history.value.filterNot { it.url == item.url }
+        val existingPos = _history.value.firstOrNull { it.url == item.url }?.lastPositionMs ?: 0L
+        val merged = if (item.lastPositionMs > 0L) item else item.copy(lastPositionMs = existingPos)
+        val updated = listOf(merged) + _history.value.filterNot { it.url == item.url }
+        _history.value = updated
+        saveList(KEY_HISTORY, updated)
+    }
+
+    fun getSavedPosition(url: String): Long {
+        return _history.value.firstOrNull { it.url == url }?.lastPositionMs ?: 0L
+    }
+
+    fun updateProgress(url: String, positionMs: Long, durationSec: Long) {
+        val idx = _history.value.indexOfFirst { it.url == url }
+        if (idx < 0) return
+        val durMs = durationSec * 1000L
+        val finished = durMs > 0L && (positionMs >= durMs - 10_000L || positionMs.toFloat() / durMs.toFloat() >= 0.95f)
+        val storedPos = if (finished) 0L else positionMs.coerceAtLeast(0L)
+        val cur = _history.value[idx]
+        if (cur.lastPositionMs == storedPos) return
+        val updated = _history.value.toMutableList()
+        updated[idx] = cur.copy(lastPositionMs = storedPos, watchedAtMs = System.currentTimeMillis())
         _history.value = updated
         saveList(KEY_HISTORY, updated)
     }
@@ -75,7 +96,8 @@ class HistoryStore(context: Context) {
                             sourceHost = o.optString("sourceHost", "Web"),
                             isAudioOnly = o.optBoolean("isAudioOnly", false),
                             thumbnailUrl = o.optString("thumbnailUrl", ""),
-                            watchedAtMs = o.optLong("watchedAtMs", 0L)
+                            watchedAtMs = o.optLong("watchedAtMs", 0L),
+                            lastPositionMs = o.optLong("lastPositionMs", 0L)
                         )
                     )
                 }
@@ -96,6 +118,7 @@ class HistoryStore(context: Context) {
                     put("isAudioOnly", item.isAudioOnly)
                     put("thumbnailUrl", item.thumbnailUrl)
                     put("watchedAtMs", item.watchedAtMs)
+                    put("lastPositionMs", item.lastPositionMs)
                 }
             )
         }

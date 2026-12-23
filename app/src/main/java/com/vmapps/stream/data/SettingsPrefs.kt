@@ -3,6 +3,7 @@ package com.vmapps.stream.data
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -15,7 +16,8 @@ data class StreamSettings(
     val languageCode: String = "en",
     val defaultQuality: StreamQuality = StreamQuality.Q720,
     val backgroundAudio: Boolean = true,
-    val audioOnlyDefault: Boolean = false
+    val audioOnlyDefault: Boolean = false,
+    val clipboardExpiryMinutes: Int = 5
 )
 
 class SettingsPrefs(private val context: Context) {
@@ -25,6 +27,7 @@ class SettingsPrefs(private val context: Context) {
         val DEFAULT_QUALITY = stringPreferencesKey("default_quality")
         val BACKGROUND_AUDIO = booleanPreferencesKey("background_audio")
         val AUDIO_ONLY_DEFAULT = booleanPreferencesKey("audio_only_default")
+        val CLIPBOARD_EXPIRY_MIN = intPreferencesKey("clipboard_expiry_minutes")
     }
 
     val settingsFlow: Flow<StreamSettings> = context.dataStore.data.map { prefs ->
@@ -33,7 +36,8 @@ class SettingsPrefs(private val context: Context) {
             languageCode = prefs[Keys.LANGUAGE_CODE] ?: "en",
             defaultQuality = StreamQuality.fromKey(prefs[Keys.DEFAULT_QUALITY] ?: StreamQuality.Q720.key),
             backgroundAudio = prefs[Keys.BACKGROUND_AUDIO] ?: true,
-            audioOnlyDefault = prefs[Keys.AUDIO_ONLY_DEFAULT] ?: false
+            audioOnlyDefault = prefs[Keys.AUDIO_ONLY_DEFAULT] ?: false,
+            clipboardExpiryMinutes = prefs[Keys.CLIPBOARD_EXPIRY_MIN] ?: 5
         )
     }
 
@@ -55,5 +59,9 @@ class SettingsPrefs(private val context: Context) {
 
     suspend fun setAudioOnlyDefault(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUDIO_ONLY_DEFAULT] = enabled }
+    }
+
+    suspend fun setClipboardExpiryMinutes(minutes: Int) {
+        context.dataStore.edit { it[Keys.CLIPBOARD_EXPIRY_MIN] = minutes }
     }
 }

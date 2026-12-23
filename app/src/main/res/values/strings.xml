@@ -141,4 +141,11 @@
     <string name="history_clear_title">Clear watch history?</string>
     <string name="history_clear_message">All watched items will be removed from History.</string>
     <string name="action_remove">Remove</string>
+    <string name="clipboard_link_found">%1$s link detected</string>
+    <string name="clipboard_timer_label">Copied link validity</string>
+    <string name="clipboard_timer_1m">1m</string>
+    <string name="clipboard_timer_5m">5m</string>
+    <string name="clipboard_timer_15m">15m</string>
+    <string name="resumed_from_format">Resumed from %1$s</string>
+    <string name="action_start_over">Start over</string>
 </resources>
