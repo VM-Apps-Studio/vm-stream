@@ -212,7 +212,7 @@ object NewPipeEngine {
 
     private fun parseHeight(resolution: String?): Int {
         if (resolution.isNullOrBlank()) return 0
-        return Regex("(\d+)").find(resolution)?.value?.toIntOrNull() ?: 0
+        return Regex("""(\d+)""").find(resolution)?.value?.toIntOrNull() ?: 0
     }
 
     private fun pickBestAudio(streams: List<AudioStream>): AudioStream? {
