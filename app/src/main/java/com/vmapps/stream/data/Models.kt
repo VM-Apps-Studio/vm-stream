@@ -75,13 +75,23 @@ data class ResolvedStream(
     val uploaderUrl: String = ""
 )
 
+data class PlaylistItem(
+    val id: String,
+    val name: String,
+    val url: String,
+    val thumbnailUrl: String = "",
+    val streamCount: Long = -1L
+)
+
 data class ChannelProfile(
     val url: String,
     val name: String,
     val description: String = "",
     val subscriberCount: Long = -1L,
     val avatarUrl: String = "",
-    val videos: List<StreamSearchResult> = emptyList()
+    val videos: List<StreamSearchResult> = emptyList(),
+    val playlists: List<PlaylistItem> = emptyList(),
+    val hasMoreVideos: Boolean = false
 )
 
 object UrlHelper {

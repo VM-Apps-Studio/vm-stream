@@ -1,6 +1,7 @@
 package com.vmapps.stream.engine
 
 import com.vmapps.stream.data.ChannelProfile
+import com.vmapps.stream.data.PlaylistItem
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.StreamSearchResult
@@ -12,7 +13,11 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -23,6 +28,9 @@ object NewPipeEngine {
 
     @Volatile
     private var initialized = false
+
+    private val channelVideosHandler = mutableMapOf<String, ListLinkHandler>()
+    private val channelNextPage = mutableMapOf<String, Page?>()
 
     private val streamCache = object : LinkedHashMap<String, StreamInfo>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StreamInfo>?): Boolean =
@@ -258,31 +266,37 @@ object NewPipeEngine {
 
 
     suspend fun loadChannel(
-        channelUrl: String,
-        limit: Int = 25
+        channelUrl: String
     ): Result<ChannelProfile> = withContext(Dispatchers.IO) {
         val cleanUrl = channelUrl.trim()
         runCatching {
             ensureInitialized()
             val yt = ServiceList.YouTube
             val info = ChannelInfo.getInfo(yt, cleanUrl)
+            val channelName = info.name.orEmpty().ifBlank { "YouTube" }
             val avatar = info.avatars.maxByOrNull { it.width * it.height }?.url.orEmpty()
+
             val videosTab = info.tabs.firstOrNull { tab ->
                 tab.contentFilters.any { it.equals("videos", ignoreCase = true) }
             } ?: info.tabs.firstOrNull()
 
+            var hasMore = false
             val videos = if (videosTab != null) {
                 runCatching {
                     val tabInfo = ChannelTabInfo.getInfo(yt, videosTab)
+                    synchronized(channelVideosHandler) {
+                        channelVideosHandler[cleanUrl] = videosTab
+                        channelNextPage[cleanUrl] = tabInfo.nextPage
+                    }
+                    hasMore = tabInfo.hasNextPage()
                     tabInfo.relatedItems
                         .filterIsInstance<StreamInfoItem>()
-                        .take(limit)
                         .map { item ->
                             val rThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
                             StreamSearchResult(
                                 id = item.url.substringAfter("v=", item.url).substringBefore("&"),
                                 title = item.name.orEmpty(),
-                                uploader = info.name.orEmpty().ifBlank { item.uploaderName.orEmpty() },
+                                uploader = channelName,
                                 durationSec = item.duration.coerceAtLeast(0L),
                                 url = item.url,
                                 sourceHost = "YouTube",
@@ -295,14 +309,97 @@ object NewPipeEngine {
                 emptyList()
             }
 
+            val playlistsTab = info.tabs.firstOrNull { tab ->
+                tab.contentFilters.any { it.equals("playlists", ignoreCase = true) }
+            }
+            val playlists = if (playlistsTab != null) {
+                runCatching {
+                    val plTabInfo = ChannelTabInfo.getInfo(yt, playlistsTab)
+                    plTabInfo.relatedItems
+                        .filterIsInstance<PlaylistInfoItem>()
+                        .map { item ->
+                            val pThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
+                            PlaylistItem(
+                                id = item.url,
+                                name = item.name.orEmpty(),
+                                url = item.url,
+                                thumbnailUrl = pThumb,
+                                streamCount = item.streamCount
+                            )
+                        }
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+
             ChannelProfile(
                 url = cleanUrl,
-                name = info.name.orEmpty().ifBlank { "YouTube" },
+                name = channelName,
                 description = info.description.orEmpty(),
                 subscriberCount = info.subscriberCount,
                 avatarUrl = avatar,
-                videos = videos
+                videos = videos,
+                playlists = playlists,
+                hasMoreVideos = hasMore
             )
+        }
+    }
+
+    suspend fun loadMoreChannelVideos(
+        channelUrl: String,
+        fallbackUploader: String
+    ): Result<Pair<List<StreamSearchResult>, Boolean>> = withContext(Dispatchers.IO) {
+        val cleanUrl = channelUrl.trim()
+        runCatching {
+            ensureInitialized()
+            val (handler, page) = synchronized(channelVideosHandler) {
+                channelVideosHandler[cleanUrl] to channelNextPage[cleanUrl]
+            }
+            if (handler == null || page == null) return@runCatching emptyList<StreamSearchResult>() to false
+            val more = ChannelTabInfo.getMoreItems(ServiceList.YouTube, handler, page)
+            synchronized(channelVideosHandler) {
+                channelNextPage[cleanUrl] = more.nextPage
+            }
+            val items = more.items
+                .filterIsInstance<StreamInfoItem>()
+                .map { item ->
+                    val rThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
+                    StreamSearchResult(
+                        id = item.url.substringAfter("v=", item.url).substringBefore("&"),
+                        title = item.name.orEmpty(),
+                        uploader = item.uploaderName.orEmpty().ifBlank { fallbackUploader },
+                        durationSec = item.duration.coerceAtLeast(0L),
+                        url = item.url,
+                        sourceHost = "YouTube",
+                        thumbnailUrl = rThumb,
+                        viewCount = item.viewCount
+                    )
+                }
+            items to more.hasNextPage()
+        }
+    }
+
+    suspend fun loadPlaylistVideos(
+        playlistUrl: String
+    ): Result<List<StreamSearchResult>> = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureInitialized()
+            val info = PlaylistInfo.getInfo(ServiceList.YouTube, playlistUrl.trim())
+            info.relatedItems
+                .filterIsInstance<StreamInfoItem>()
+                .map { item ->
+                    val rThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
+                    StreamSearchResult(
+                        id = item.url.substringAfter("v=", item.url).substringBefore("&"),
+                        title = item.name.orEmpty(),
+                        uploader = item.uploaderName.orEmpty().ifBlank { info.uploaderName.orEmpty() },
+                        durationSec = item.duration.coerceAtLeast(0L),
+                        url = item.url,
+                        sourceHost = "YouTube",
+                        thumbnailUrl = rThumb,
+                        viewCount = item.viewCount
+                    )
+                }
         }
     }
 

@@ -116,4 +116,10 @@
     <string name="description_copied">Description copied</string>
     <string name="channel_sort_latest">Latest</string>
     <string name="channel_sort_popular">Popular</string>
+    <string name="update_downloading_label">Downloading…</string>
+    <string name="channel_sort_playlists">Playlists</string>
+    <string name="load_more">Load more</string>
+    <string name="loading_more">Loading…</string>
+    <string name="playlist_videos_count">%1$d videos</string>
+    <string name="no_playlists">No playlists found on this channel</string>
 </resources>

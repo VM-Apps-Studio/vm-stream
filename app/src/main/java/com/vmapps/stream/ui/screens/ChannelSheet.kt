@@ -21,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vmapps.stream.R
 import com.vmapps.stream.data.ChannelProfile
+import com.vmapps.stream.data.StreamSearchResult
 import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.components.ThumbnailImage
 
@@ -50,18 +53,21 @@ import com.vmapps.stream.ui.components.ThumbnailImage
 fun ChannelOverlay(
     channel: ChannelProfile,
     isLoading: Boolean,
+    isLoadingMore: Boolean,
     error: String?,
+    activePlaylistName: String?,
+    activePlaylistVideos: List<StreamSearchResult>,
+    isLoadingPlaylist: Boolean,
     bottomInset: Dp = 16.dp,
     onBack: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenPlaylist: (String, String) -> Unit,
+    onClosePlaylist: () -> Unit,
     onPlayVideo: (String) -> Unit
 ) {
-    var sortTab by remember(channel.url) { mutableIntStateOf(0) } // 0 = Latest, 1 = Popular
+    var sortTab by remember(channel.url) { mutableIntStateOf(0) } // 0=Latest, 1=Popular, 2=Playlists
     val displayedVideos = remember(channel.videos, sortTab) {
-        if (sortTab == 1) {
-            channel.videos.sortedByDescending { it.viewCount }
-        } else {
-            channel.videos
-        }
+        if (sortTab == 1) channel.videos.sortedByDescending { it.viewCount } else channel.videos
     }
 
     Surface(
@@ -76,7 +82,7 @@ fun ChannelOverlay(
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { if (activePlaylistName != null) onClosePlaylist() else onBack() }) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.action_close),
@@ -91,7 +97,14 @@ fun ChannelOverlay(
                         .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (channel.avatarUrl.isNotBlank()) {
+                    if (activePlaylistName != null) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlaylistPlay,
+                            contentDescription = activePlaylistName,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    } else if (channel.avatarUrl.isNotBlank()) {
                         ThumbnailImage(
                             url = channel.avatarUrl,
                             contentDescription = channel.name,
@@ -109,17 +122,25 @@ fun ChannelOverlay(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = channel.name,
+                        text = activePlaylistName ?: channel.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val subs = UrlHelper.formatViews(channel.subscriberCount)
-                    if (subs.isNotBlank()) {
+                    if (activePlaylistName == null) {
+                        val subs = UrlHelper.formatViews(channel.subscriberCount)
+                        if (subs.isNotBlank()) {
+                            Text(
+                                text = stringResource(R.string.subscribers_label, subs),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
                         Text(
-                            text = stringResource(R.string.subscribers_label, subs),
+                            text = channel.name,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -127,7 +148,29 @@ fun ChannelOverlay(
                 }
             }
 
-            // Latest | Popular switcher
+            if (activePlaylistName != null) {
+                if (isLoadingPlaylist) {
+                    Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(activePlaylistVideos, key = { it.url }) { item ->
+                            ChannelVideoRow(item = item, onClick = { onPlayVideo(item.url) })
+                        }
+                        item { Spacer(modifier = Modifier.height(bottomInset + 12.dp)) }
+                    }
+                }
+                return@Column
+            }
+
+            // 3-tab switcher: Latest | Popular | Playlists
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -136,7 +179,8 @@ fun ChannelOverlay(
             ) {
                 listOf(
                     0 to R.string.channel_sort_latest,
-                    1 to R.string.channel_sort_popular
+                    1 to R.string.channel_sort_popular,
+                    2 to R.string.channel_sort_playlists
                 ).forEach { (tabIdx, labelRes) ->
                     val selected = sortTab == tabIdx
                     Surface(
@@ -157,7 +201,8 @@ fun ChannelOverlay(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
@@ -167,20 +212,12 @@ fun ChannelOverlay(
             Spacer(modifier = Modifier.height(6.dp))
 
             if (isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
-            } else if (error != null && displayedVideos.isEmpty()) {
+            } else if (error != null && displayedVideos.isEmpty() && channel.playlists.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(24.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -189,30 +226,27 @@ fun ChannelOverlay(
                         color = MaterialTheme.colorScheme.error
                     )
                 }
-            } else {
+            } else if (sortTab == 2) {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (displayedVideos.isEmpty()) {
+                    if (channel.playlists.isEmpty()) {
                         item {
                             Text(
-                                text = stringResource(R.string.no_channel_videos),
+                                text = stringResource(R.string.no_playlists),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 12.dp)
+                                modifier = Modifier.padding(vertical = 16.dp)
                             )
                         }
                     } else {
-                        items(displayedVideos, key = { it.url }) { item ->
+                        items(channel.playlists, key = { it.url }) { pl ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onPlayVideo(item.url) },
+                                    .clickable { onOpenPlaylist(pl.url, pl.name) },
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
@@ -226,15 +260,24 @@ fun ChannelOverlay(
                                             .width(124.dp)
                                             .aspectRatio(16f / 9f)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(Color.Black)
+                                            .background(Color.Black),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        ThumbnailImage(
-                                            url = item.thumbnailUrl,
-                                            contentDescription = item.title,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                        val dur = UrlHelper.formatDuration(item.durationSec)
-                                        if (dur.isNotBlank()) {
+                                        if (pl.thumbnailUrl.isNotBlank()) {
+                                            ThumbnailImage(
+                                                url = pl.thumbnailUrl,
+                                                contentDescription = pl.name,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PlaylistPlay,
+                                                contentDescription = pl.name,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(30.dp)
+                                            )
+                                        }
+                                        if (pl.streamCount > 0L) {
                                             Surface(
                                                 shape = RoundedCornerShape(6.dp),
                                                 color = Color.Black.copy(alpha = 0.78f),
@@ -243,7 +286,7 @@ fun ChannelOverlay(
                                                     .padding(4.dp)
                                             ) {
                                                 Text(
-                                                    text = dur,
+                                                    text = "${pl.streamCount}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = Color.White,
                                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
@@ -253,18 +296,17 @@ fun ChannelOverlay(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = item.title,
+                                            text = pl.name,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        val v = UrlHelper.formatViews(item.viewCount)
-                                        if (v.isNotBlank()) {
+                                        if (pl.streamCount > 0L) {
                                             Spacer(modifier = Modifier.height(3.dp))
                                             Text(
-                                                text = stringResource(R.string.views_label, v),
+                                                text = stringResource(R.string.playlist_videos_count, pl.streamCount.toInt()),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -274,8 +316,117 @@ fun ChannelOverlay(
                             }
                         }
                     }
-
                     item { Spacer(modifier = Modifier.height(bottomInset + 12.dp)) }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (displayedVideos.isEmpty()) {
+                        item {
+                            Text(
+                                text = stringResource(R.string.no_channel_videos),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 12.dp)
+                            )
+                        }
+                    } else {
+                        items(displayedVideos, key = { it.url }) { item ->
+                            ChannelVideoRow(item = item, onClick = { onPlayVideo(item.url) })
+                        }
+                        if (channel.hasMoreVideos) {
+                            item {
+                                FilledTonalButton(
+                                    onClick = onLoadMore,
+                                    enabled = !isLoadingMore,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (isLoadingMore) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(stringResource(R.string.loading_more))
+                                    } else {
+                                        Text(stringResource(R.string.load_more))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item { Spacer(modifier = Modifier.height(bottomInset + 12.dp)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelVideoRow(
+    item: StreamSearchResult,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Row(
+            modifier = Modifier.padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(124.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.Black)
+            ) {
+                ThumbnailImage(
+                    url = item.thumbnailUrl,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxSize()
+                )
+                val dur = UrlHelper.formatDuration(item.durationSec)
+                if (dur.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color.Black.copy(alpha = 0.78f),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                    ) {
+                        Text(
+                            text = dur,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val v = UrlHelper.formatViews(item.viewCount)
+                if (v.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = stringResource(R.string.views_label, v),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

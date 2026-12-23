@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,7 +46,6 @@ import com.vmapps.stream.data.StreamMode
 import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.MainViewModel
 import com.vmapps.stream.ui.components.MiniPlayerBar
-import com.vmapps.stream.ui.components.VmFloatingBottomBar
 import com.vmapps.stream.ui.screens.ChannelOverlay
 import com.vmapps.stream.ui.screens.HomeSearchScreen
 import com.vmapps.stream.ui.screens.PlayerScreen
@@ -136,7 +137,7 @@ class MainActivity : ComponentActivity() {
                                 delay(500L)
                             }
                         }
-                        val bottomInset = if (showMini) 142.dp else 82.dp
+                        val bottomInset = if (showMini) 92.dp else 20.dp
                         val contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset)
 
                         Box(
@@ -154,6 +155,7 @@ class MainActivity : ComponentActivity() {
                                     history = history,
                                     favorites = favorites,
                                     onSelectPlatform = viewModel::selectSearchPlatform,
+                                    onOpenSettings = { viewModel.selectTab(2) },
                                     onClearHistory = viewModel::clearHistory,
                                     onClipboardError = {
                                         Toast.makeText(
@@ -211,6 +213,7 @@ class MainActivity : ComponentActivity() {
                                     onCheckAppUpdate = viewModel::checkForAppUpdate,
                                     onDownloadInstallUpdate = viewModel::downloadOrInstallUpdate,
                                     onDismissUpdate = viewModel::dismissUpdateDialog,
+                                    onBack = { viewModel.selectTab(0) },
                                     contentPadding = contentPadding
                                 )
                             }
@@ -219,9 +222,16 @@ class MainActivity : ComponentActivity() {
                                 ChannelOverlay(
                                     channel = channel,
                                     isLoading = uiState.isLoadingChannel,
+                                    isLoadingMore = uiState.isLoadingMoreChannel,
                                     error = uiState.channelError,
+                                    activePlaylistName = uiState.activePlaylistName,
+                                    activePlaylistVideos = uiState.activePlaylistVideos,
+                                    isLoadingPlaylist = uiState.isLoadingPlaylist,
                                     bottomInset = if (showMini) 84.dp else 16.dp,
                                     onBack = viewModel::closeChannel,
+                                    onLoadMore = viewModel::loadMoreChannelVideos,
+                                    onOpenPlaylist = viewModel::openPlaylist,
+                                    onClosePlaylist = viewModel::closePlaylist,
                                     onPlayVideo = { url ->
                                         viewModel.closeChannel()
                                         viewModel.playUrl(url, forceAudioOnly = false)
@@ -229,10 +239,13 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
-                            Column(
-                                modifier = Modifier.align(Alignment.BottomCenter)
-                            ) {
-                                if (showMini && currentStream != null) {
+                            if (showMini && currentStream != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .navigationBarsPadding()
+                                        .padding(bottom = 10.dp)
+                                ) {
                                     MiniPlayerBar(
                                         stream = currentStream!!,
                                         isPlaying = isPlaying,
@@ -243,13 +256,6 @@ class MainActivity : ComponentActivity() {
                                             viewModel.selectTab(1)
                                         },
                                         onStop = viewModel::stopPlayback
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                }
-                                if (!inFullscreen && uiState.activeChannel == null) {
-                                    VmFloatingBottomBar(
-                                        selectedTab = uiState.selectedTab,
-                                        onSelectTab = viewModel::selectTab
                                     )
                                 }
                             }

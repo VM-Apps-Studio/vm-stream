@@ -68,7 +68,11 @@ data class StreamUiState(
     val updateMessage: String? = null,
     val activeChannel: ChannelProfile? = null,
     val isLoadingChannel: Boolean = false,
-    val channelError: String? = null
+    val isLoadingMoreChannel: Boolean = false,
+    val channelError: String? = null,
+    val activePlaylistName: String? = null,
+    val activePlaylistVideos: List<StreamSearchResult> = emptyList(),
+    val isLoadingPlaylist: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -385,11 +389,62 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun loadMoreChannelVideos() {
+        val ch = _uiState.value.activeChannel ?: return
+        if (_uiState.value.isLoadingMoreChannel || !ch.hasMoreVideos) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingMoreChannel = true)
+            NewPipeEngine.loadMoreChannelVideos(ch.url, ch.name)
+                .onSuccess { (extra, hasMore) ->
+                    val merged = (ch.videos + extra).distinctBy { it.url }
+                    _uiState.value = _uiState.value.copy(
+                        activeChannel = ch.copy(videos = merged, hasMoreVideos = hasMore),
+                        isLoadingMoreChannel = false
+                    )
+                }
+                .onFailure {
+                    _uiState.value = _uiState.value.copy(isLoadingMoreChannel = false)
+                }
+        }
+    }
+
+    fun openPlaylist(playlistUrl: String, playlistName: String) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                activePlaylistName = playlistName,
+                activePlaylistVideos = emptyList(),
+                isLoadingPlaylist = true
+            )
+            NewPipeEngine.loadPlaylistVideos(playlistUrl)
+                .onSuccess { videos ->
+                    _uiState.value = _uiState.value.copy(
+                        activePlaylistVideos = videos,
+                        isLoadingPlaylist = false
+                    )
+                }
+                .onFailure {
+                    _uiState.value = _uiState.value.copy(isLoadingPlaylist = false)
+                }
+        }
+    }
+
+    fun closePlaylist() {
+        _uiState.value = _uiState.value.copy(
+            activePlaylistName = null,
+            activePlaylistVideos = emptyList(),
+            isLoadingPlaylist = false
+        )
+    }
+
     fun closeChannel() {
         _uiState.value = _uiState.value.copy(
             activeChannel = null,
             isLoadingChannel = false,
-            channelError = null
+            isLoadingMoreChannel = false,
+            channelError = null,
+            activePlaylistName = null,
+            activePlaylistVideos = emptyList(),
+            isLoadingPlaylist = false
         )
     }
 

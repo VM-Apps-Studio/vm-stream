@@ -7,6 +7,8 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.util.Rational
+import android.view.View
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +48,10 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -115,6 +120,9 @@ fun PlayerScreen(
     val activity = LocalContext.current.findActivity()
     var isLandscapeFullscreen by remember { mutableStateOf(false) }
     var showDownloadDialog by remember { mutableStateOf(false) }
+    var showQualityDialog by remember { mutableStateOf(false) }
+    var showSpeedDialog by remember { mutableStateOf(false) }
+    var showSleepDialog by remember { mutableStateOf(false) }
     var descriptionExpanded by remember(stream?.sourceUrl) { mutableStateOf(false) }
 
     if (inFullscreen && stream != null && !stream.isAudioOnly && player != null) {
@@ -281,12 +289,14 @@ fun PlayerScreen(
                                 useController = true
                                 controllerAutoShow = true
                                 this.player = player
+                                findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                             }
                         },
                         update = { view ->
                             if (view.player != player) {
                                 view.player = player
                             }
+                            view.findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                         }
                     )
                 } else {
@@ -437,58 +447,76 @@ fun PlayerScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Row 1: Full-width Video / Audio-only switcher
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ModePill(
-                        label = stringResource(R.string.mode_video),
-                        icon = Icons.Rounded.Videocam,
-                        selected = !stream.isAudioOnly,
-                        onClick = { onSwitchMode(StreamMode.VIDEO) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ModePill(
-                        label = stringResource(R.string.mode_audio),
-                        icon = Icons.Rounded.Headphones,
-                        selected = stream.isAudioOnly,
-                        onClick = { onSwitchMode(StreamMode.AUDIO) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            // Row 2: Uncrowded action icon bar (every button clearly visible)
+            // Single sleek horizontal action bar (YouTube-style, zero clutter)
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                ActionChipPill(
+                    icon = if (stream.isAudioOnly) Icons.Rounded.Videocam else Icons.Rounded.Headphones,
+                    label = stringResource(if (stream.isAudioOnly) R.string.mode_video else R.string.mode_audio),
+                    selected = stream.isAudioOnly,
+                    onClick = { onSwitchMode(if (stream.isAudioOnly) StreamMode.VIDEO else StreamMode.AUDIO) }
+                )
+                if (!stream.isAudioOnly) {
+                    val qLabel = when (state.activeQuality) {
+                        StreamQuality.AUTO -> stringResource(R.string.quality_auto)
+                        StreamQuality.Q1080 -> stringResource(R.string.quality_1080)
+                        StreamQuality.Q720 -> stringResource(R.string.quality_720)
+                        StreamQuality.Q480 -> stringResource(R.string.quality_480)
+                        StreamQuality.Q360 -> stringResource(R.string.quality_360)
+                    }
+                    ActionChipPill(
+                        icon = Icons.Rounded.Tune,
+                        label = qLabel,
+                        selected = false,
+                        onClick = { showQualityDialog = true }
+                    )
+                }
+                ActionChipPill(
+                    icon = Icons.Rounded.Speed,
+                    label = "${state.playbackSpeed.toString().removeSuffix(".0")}×",
+                    selected = state.playbackSpeed != 1.0f,
+                    onClick = { showSpeedDialog = true }
+                )
+                ActionChipPill(
+                    icon = Icons.Rounded.Timer,
+                    label = if (state.sleepMinutes > 0) "${state.sleepMinutes}m" else stringResource(R.string.sleep_off),
+                    selected = state.sleepMinutes > 0,
+                    onClick = { showSleepDialog = true }
+                )
+                ActionChipPill(
+                    icon = Icons.Rounded.Download,
+                    label = stringResource(R.string.action_download),
+                    selected = false,
+                    enabled = !state.isDownloading,
+                    onClick = { showDownloadDialog = true }
+                )
+                ActionChipPill(
+                    icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    label = stringResource(R.string.action_favorite),
+                    selected = isFavorite,
+                    onClick = onToggleFavorite
+                )
                 if (!stream.isAudioOnly && activity != null) {
-                    FilledTonalIconButton(
+                    ActionChipPill(
+                        icon = Icons.Rounded.Fullscreen,
+                        label = stringResource(R.string.action_fullscreen),
+                        selected = false,
                         onClick = {
                             isLandscapeFullscreen = true
                             onFullscreenChanged(true)
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Fullscreen,
-                            contentDescription = stringResource(R.string.action_fullscreen)
-                        )
-                    }
+                    )
                 }
                 if (!stream.isAudioOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
-                    FilledTonalIconButton(
+                    ActionChipPill(
+                        icon = Icons.Rounded.PictureInPictureAlt,
+                        label = stringResource(R.string.action_pip),
+                        selected = false,
                         onClick = {
                             runCatching {
                                 val params = PictureInPictureParams.Builder()
@@ -497,166 +525,18 @@ fun PlayerScreen(
                                 activity.enterPictureInPictureMode(params)
                             }
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PictureInPictureAlt,
-                            contentDescription = stringResource(R.string.action_pip)
-                        )
-                    }
-                }
-                FilledTonalIconButton(
-                    onClick = { showDownloadDialog = true },
-                    enabled = !state.isDownloading
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Download,
-                        contentDescription = stringResource(R.string.action_download)
-                    )
-                }
-                FilledTonalIconButton(onClick = onToggleFavorite) {
-                    Icon(
-                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = stringResource(R.string.action_favorite),
-                        tint = if (isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (!stream.isAudioOnly) {
-                    FilledTonalIconButton(onClick = onStop) {
-                        Icon(
-                            imageVector = Icons.Rounded.Stop,
-                            contentDescription = stringResource(R.string.action_stop)
-                        )
-                    }
+                    ActionChipPill(
+                        icon = Icons.Rounded.Stop,
+                        label = stringResource(R.string.action_stop),
+                        selected = false,
+                        onClick = onStop
+                    )
                 }
             }
 
-            if (!stream.isAudioOnly) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = stringResource(R.string.quality_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf(
-                        StreamQuality.AUTO to R.string.quality_auto,
-                        StreamQuality.Q1080 to R.string.quality_1080,
-                        StreamQuality.Q720 to R.string.quality_720,
-                        StreamQuality.Q480 to R.string.quality_480,
-                        StreamQuality.Q360 to R.string.quality_360
-                    ).forEach { (q, labelRes) ->
-                        val selected = state.activeQuality == q
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSwitchQuality(q) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = stringResource(labelRes),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = stringResource(R.string.speed_label),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(0.75f to "0.75×", 1.0f to "1×", 1.25f to "1.25×", 1.5f to "1.5×", 2.0f to "2×").forEach { (spd, lbl) ->
-                    val selected = state.playbackSpeed == spd
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSetSpeed(spd) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = lbl,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = stringResource(R.string.sleep_timer_label),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    0 to stringResource(R.string.sleep_off),
-                    15 to "15m",
-                    30 to "30m",
-                    60 to "60m"
-                ).forEach { (mins, lbl) ->
-                    val selected = state.sleepMinutes == mins
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSetSleepTimer(mins) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = lbl,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
             if (state.isDownloading || state.downloadStatus != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
@@ -852,6 +732,137 @@ fun PlayerScreen(
         }
     }
 
+    if (showQualityDialog && stream != null) {
+        AlertDialog(
+            onDismissRequest = { showQualityDialog = false },
+            title = { Text(stringResource(R.string.quality_label)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        StreamQuality.AUTO to R.string.quality_auto,
+                        StreamQuality.Q1080 to R.string.quality_1080,
+                        StreamQuality.Q720 to R.string.quality_720,
+                        StreamQuality.Q480 to R.string.quality_480,
+                        StreamQuality.Q360 to R.string.quality_360
+                    ).forEach { (q, labelRes) ->
+                        val selected = state.activeQuality == q
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    showQualityDialog = false
+                                    onSwitchQuality(q)
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showQualityDialog = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
+        )
+    }
+
+    if (showSpeedDialog && stream != null) {
+        AlertDialog(
+            onDismissRequest = { showSpeedDialog = false },
+            title = { Text(stringResource(R.string.speed_label)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0.75f to "0.75×", 1.0f to "1×", 1.25f to "1.25×", 1.5f to "1.5×", 2.0f to "2×").forEach { (spd, lbl) ->
+                        val selected = state.playbackSpeed == spd
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    showSpeedDialog = false
+                                    onSetSpeed(spd)
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSpeedDialog = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
+        )
+    }
+
+    if (showSleepDialog && stream != null) {
+        AlertDialog(
+            onDismissRequest = { showSleepDialog = false },
+            title = { Text(stringResource(R.string.sleep_timer_label)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        0 to stringResource(R.string.sleep_off),
+                        15 to "15m",
+                        30 to "30m",
+                        60 to "60m"
+                    ).forEach { (mins, lbl) ->
+                        val selected = state.sleepMinutes == mins
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    showSleepDialog = false
+                                    onSetSleepTimer(mins)
+                                },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepDialog = false }) {
+                    Text(stringResource(R.string.action_close))
+                }
+            }
+        )
+    }
+
     if (showDownloadDialog && stream != null) {
         AlertDialog(
             onDismissRequest = { showDownloadDialog = false },
@@ -968,6 +979,46 @@ private fun ModePill(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionChipPill(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )
         }

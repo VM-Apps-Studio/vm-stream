@@ -116,4 +116,10 @@
     <string name="description_copied">विवरण कॉपी हो गया</string>
     <string name="channel_sort_latest">लेटेस्ट</string>
     <string name="channel_sort_popular">पॉपुलर</string>
+    <string name="update_downloading_label">डाउनलोड जारी है…</string>
+    <string name="channel_sort_playlists">प्लेलिस्ट</string>
+    <string name="load_more">और वीडियो देखें</string>
+    <string name="loading_more">लोड हो रहा है…</string>
+    <string name="playlist_videos_count">%1$d वीडियो</string>
+    <string name="no_playlists">इस चैनल पर कोई प्लेलिस्ट नहीं मिली</string>
 </resources>

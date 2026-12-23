@@ -187,8 +187,10 @@ object StreamExtractor {
         // Fast pure-Java NewPipe extraction for YouTube & SoundCloud links
         val isSc = NewPipeEngine.isSoundCloudUrl(cleanUrl)
         if ((isYouTubeUrl(cleanUrl) || isSc) && clientIndex == 0) {
-            val npStream = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache)
-            if (npStream.isSuccess) return@withContext npStream
+            val firstTry = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache)
+            if (firstTry.isSuccess) return@withContext firstTry
+            val retryTry = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache = false)
+            if (retryTry.isSuccess) return@withContext retryTry
         }
 
         if (useCache) {

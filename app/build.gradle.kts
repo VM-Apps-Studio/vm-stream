@@ -12,8 +12,8 @@ android {
         applicationId = "com.vmapps.stream"
         minSdk = 24
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.9.2"
+        versionCode = 24
+        versionName = "2.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -65,6 +67,7 @@ fun SettingsScreen(
     onCheckAppUpdate: () -> Unit,
     onDownloadInstallUpdate: () -> Unit,
     onDismissUpdate: () -> Unit,
+    onBack: () -> Unit,
     contentPadding: PaddingValues
 ) {
     val context = LocalContext.current
@@ -81,12 +84,24 @@ fun SettingsScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            text = stringResource(R.string.tab_settings),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Text(
+                text = stringResource(R.string.tab_settings),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
 
         // Appearance Section
         SectionHeader(stringResource(R.string.section_appearance))
@@ -413,7 +428,7 @@ fun SettingsScreen(
                 ) {
                     Text(
                         text = when {
-                            downloading -> stringResource(R.string.update_downloading_pct, (state.updateProgress ?: 0).coerceIn(0, 100))
+                            downloading -> stringResource(R.string.update_downloading_label)
                             cached -> stringResource(R.string.update_install)
                             else -> stringResource(R.string.update_download)
                         }
