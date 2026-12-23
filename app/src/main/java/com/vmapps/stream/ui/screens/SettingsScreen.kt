@@ -1,0 +1,450 @@
+package com.vmapps.stream.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.vmapps.stream.BuildConfig
+import com.vmapps.stream.R
+import com.vmapps.stream.data.StreamQuality
+import com.vmapps.stream.data.StreamSettings
+import com.vmapps.stream.engine.JsEngineCheck
+import com.vmapps.stream.ui.StreamUiState
+import com.vmapps.stream.ui.components.VmSlimSwitch
+import com.vmapps.stream.ui.theme.VmThemeVariant
+import com.vmapps.stream.update.AppUpdateChecker
+
+@Composable
+fun SettingsScreen(
+    settings: StreamSettings,
+    state: StreamUiState,
+    onSelectTheme: (String) -> Unit,
+    onSelectLanguage: (String) -> Unit,
+    onSelectQuality: (StreamQuality) -> Unit,
+    onToggleBackgroundAudio: (Boolean) -> Unit,
+    onToggleAudioOnlyDefault: (Boolean) -> Unit,
+    onUpdateYtDlp: () -> Unit,
+    onCheckAppUpdate: () -> Unit,
+    onDownloadInstallUpdate: () -> Unit,
+    onDismissUpdate: () -> Unit,
+    contentPadding: PaddingValues
+) {
+    val context = LocalContext.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                top = contentPadding.calculateTopPadding() + 12.dp,
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
+                start = 16.dp,
+                end = 16.dp
+            ),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = stringResource(R.string.tab_settings),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+
+        // Appearance Section
+        SectionHeader(stringResource(R.string.section_appearance))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(
+                    text = stringResource(R.string.theme_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    VmThemeVariant.entries.forEach { variant ->
+                        val selected = variant.key == settings.themeVariant
+                        val labelRes = when (variant) {
+                            VmThemeVariant.MIDNIGHT_CYAN -> R.string.theme_midnight_cyan
+                            VmThemeVariant.AMOLED_BLACK -> R.string.theme_amoled_black
+                            VmThemeVariant.EMERALD -> R.string.theme_emerald
+                            VmThemeVariant.ROYAL_VIOLET -> R.string.theme_royal_violet
+                            VmThemeVariant.DAYLIGHT -> R.string.theme_daylight
+                        }
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectTheme(variant.key) }
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(variant.swatch)
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = stringResource(labelRes),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.language_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("en" to R.string.lang_english, "hi" to R.string.lang_hindi).forEach { (code, res) ->
+                        val active = settings.languageCode == code
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelectLanguage(code) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(res),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Playback Section
+        SectionHeader(stringResource(R.string.section_playback))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.default_quality_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        StreamQuality.AUTO to R.string.quality_auto,
+                        StreamQuality.Q1080 to R.string.quality_1080,
+                        StreamQuality.Q720 to R.string.quality_720,
+                        StreamQuality.Q480 to R.string.quality_480,
+                        StreamQuality.Q360 to R.string.quality_360
+                    ).forEach { (q, res) ->
+                        val selected = settings.defaultQuality == q
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectQuality(q) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(res),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SwitchRow(
+                    title = stringResource(R.string.background_audio_title),
+                    subtitle = stringResource(R.string.background_audio_desc),
+                    checked = settings.backgroundAudio,
+                    onCheckedChange = onToggleBackgroundAudio
+                )
+                SwitchRow(
+                    title = stringResource(R.string.audio_only_default_title),
+                    subtitle = stringResource(R.string.audio_only_default_desc),
+                    checked = settings.audioOnlyDefault,
+                    onCheckedChange = onToggleAudioOnlyDefault
+                )
+            }
+        }
+
+        // Stream Engine Section (yt-dlp + QuickJS)
+        SectionHeader(stringResource(R.string.section_engine))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                InfoRow(
+                    label = stringResource(R.string.ytdlp_version_label),
+                    value = state.ytDlpVersion ?: stringResource(R.string.ytdlp_unknown)
+                )
+                val qjsText = when (state.quickJsStatus) {
+                    JsEngineCheck.Status.READY -> stringResource(R.string.quickjs_ready)
+                    JsEngineCheck.Status.MISSING -> stringResource(R.string.quickjs_missing)
+                    JsEngineCheck.Status.BLOCKED -> stringResource(R.string.quickjs_blocked)
+                }
+                InfoRow(
+                    label = stringResource(R.string.quickjs_label),
+                    value = qjsText
+                )
+                FilledTonalButton(
+                    onClick = onUpdateYtDlp,
+                    enabled = !state.isUpdatingYtDlp,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (state.isUpdatingYtDlp) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.ytdlp_updating))
+                    } else {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_update_ytdlp))
+                    }
+                }
+                state.ytDlpStatusMessage?.let { code ->
+                    val text = when (code) {
+                        "DONE", "UP_TO_DATE" -> stringResource(R.string.ytdlp_updated)
+                        else -> stringResource(R.string.ytdlp_update_failed)
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (code == "FAILED") MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+
+        // App & Updates Section
+        SectionHeader(stringResource(R.string.section_about))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                InfoRow(
+                    label = stringResource(R.string.version_label),
+                    value = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                )
+                FilledTonalButton(
+                    onClick = onCheckAppUpdate,
+                    enabled = !state.isCheckingUpdate,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (state.isCheckingUpdate) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.update_checking))
+                    } else {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_check_update))
+                    }
+                }
+                state.updateMessage?.let { code ->
+                    val text = when (code) {
+                        "LATEST" -> stringResource(R.string.update_up_to_date)
+                        else -> stringResource(R.string.update_failed)
+                    }
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (code == "FAILED") MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+
+    state.pendingUpdate?.let { info ->
+        val cached = AppUpdateChecker.getCachedApkIfValid(context, info) != null
+        AlertDialog(
+            onDismissRequest = onDismissUpdate,
+            title = { Text("${stringResource(R.string.update_available_title)} (v${info.versionName})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(text = info.userNotes, style = MaterialTheme.typography.bodySmall)
+                    state.updateProgress?.let { p ->
+                        LinearProgressIndicator(
+                            progress = { p / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onDownloadInstallUpdate) {
+                    Text(
+                        text = stringResource(if (cached) R.string.update_install else R.string.update_download)
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissUpdate) {
+                    Text(stringResource(R.string.update_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 4.dp)
+    )
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        VmSlimSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}

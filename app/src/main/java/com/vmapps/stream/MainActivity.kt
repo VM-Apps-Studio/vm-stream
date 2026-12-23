@@ -1,0 +1,191 @@
+package com.vmapps.stream
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.vmapps.stream.data.StreamMode
+import com.vmapps.stream.data.UrlHelper
+import com.vmapps.stream.ui.MainViewModel
+import com.vmapps.stream.ui.components.MiniPlayerBar
+import com.vmapps.stream.ui.components.VmFloatingBottomBar
+import com.vmapps.stream.ui.screens.HomeSearchScreen
+import com.vmapps.stream.ui.screens.PlayerScreen
+import com.vmapps.stream.ui.screens.SettingsScreen
+import com.vmapps.stream.ui.theme.VmStreamTheme
+import com.vmapps.stream.update.AppUpdateChecker
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        requestNotificationPermissionIfNeeded()
+        handleIncomingIntent(intent)
+
+        setContent {
+            val settings by viewModel.settings.collectAsState()
+            val uiState by viewModel.uiState.collectAsState()
+            val currentStream by viewModel.currentStream.collectAsState()
+            val isPlaying by viewModel.isPlaying.collectAsState()
+            val activePlayer by viewModel.activePlayer.collectAsState()
+
+            val baseContext = LocalContext.current
+            val localizedContext = remember(settings.languageCode, baseContext) {
+                val locale = Locale(settings.languageCode)
+                Locale.setDefault(locale)
+                val config = Configuration(baseContext.resources.configuration)
+                config.setLocale(locale)
+                baseContext.createConfigurationContext(config)
+            }
+
+            CompositionLocalProvider(LocalContext provides localizedContext) {
+                VmStreamTheme(themeVariantKey = settings.themeVariant) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background
+                    ) {
+                        val showMini = currentStream != null && uiState.selectedTab != 1
+                        val bottomInset = if (showMini) 142.dp else 82.dp
+                        val contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset)
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                        ) {
+                            when (uiState.selectedTab) {
+                                0 -> HomeSearchScreen(
+                                    state = uiState,
+                                    onQueryChange = viewModel::updateQuery,
+                                    onSubmit = viewModel::submitQueryOrLink,
+                                    onPlayVideo = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
+                                    onPlayAudio = { url -> viewModel.playUrl(url, forceAudioOnly = true) },
+                                    onClipboardError = {
+                                        Toast.makeText(
+                                            localizedContext,
+                                            localizedContext.getString(R.string.error_no_url),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    contentPadding = contentPadding
+                                )
+                                1 -> PlayerScreen(
+                                    state = uiState,
+                                    stream = currentStream,
+                                    player = activePlayer,
+                                    isPlaying = isPlaying,
+                                    onTogglePlay = viewModel::togglePlayPause,
+                                    onSeekBy = viewModel::seekBy,
+                                    onStop = viewModel::stopPlayback,
+                                    onSwitchMode = viewModel::switchMode,
+                                    onSwitchQuality = viewModel::switchQuality,
+                                    contentPadding = contentPadding
+                                )
+                                else -> SettingsScreen(
+                                    settings = settings,
+                                    state = uiState,
+                                    onSelectTheme = viewModel::setTheme,
+                                    onSelectLanguage = viewModel::setLanguage,
+                                    onSelectQuality = viewModel::setDefaultQuality,
+                                    onToggleBackgroundAudio = viewModel::setBackgroundAudio,
+                                    onToggleAudioOnlyDefault = viewModel::setAudioOnlyDefault,
+                                    onUpdateYtDlp = viewModel::updateYtDlp,
+                                    onCheckAppUpdate = viewModel::checkForAppUpdate,
+                                    onDownloadInstallUpdate = viewModel::downloadOrInstallUpdate,
+                                    onDismissUpdate = viewModel::dismissUpdateDialog,
+                                    contentPadding = contentPadding
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                            ) {
+                                if (showMini && currentStream != null) {
+                                    MiniPlayerBar(
+                                        stream = currentStream!!,
+                                        isPlaying = isPlaying,
+                                        onTogglePlay = viewModel::togglePlayPause,
+                                        onOpen = { viewModel.selectTab(1) },
+                                        onStop = viewModel::stopPlayback
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                }
+                                VmFloatingBottomBar(
+                                    selectedTab = uiState.selectedTab,
+                                    onSelectTab = viewModel::selectTab
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppUpdateChecker.resumePendingInstallIfReady(this)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+        val url = UrlHelper.extractFirstUrl(sharedText) ?: return
+        viewModel.updateQuery(url)
+        viewModel.playUrl(
+            url = url,
+            forceAudioOnly = viewModel.uiState.value.activeMode == StreamMode.AUDIO
+        )
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}

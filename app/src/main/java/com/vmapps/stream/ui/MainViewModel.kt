@@ -1,0 +1,307 @@
+package com.vmapps.stream.ui
+
+import android.app.Application
+import android.content.ComponentName
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.MoreExecutors
+import com.vmapps.stream.data.ResolvedStream
+import com.vmapps.stream.data.SettingsPrefs
+import com.vmapps.stream.data.StreamMode
+import com.vmapps.stream.data.StreamQuality
+import com.vmapps.stream.data.StreamSearchResult
+import com.vmapps.stream.data.StreamSettings
+import com.vmapps.stream.data.UrlHelper
+import com.vmapps.stream.engine.JsEngineCheck
+import com.vmapps.stream.engine.StreamExtractor
+import com.vmapps.stream.service.PlaybackHolder
+import com.vmapps.stream.service.PlaybackService
+import com.vmapps.stream.update.AppUpdateChecker
+import com.vmapps.stream.update.AppUpdateInfo
+import com.yausername.youtubedl_android.YoutubeDL
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class StreamUiState(
+    val selectedTab: Int = 0,
+    val query: String = "",
+    val results: List<StreamSearchResult> = emptyList(),
+    val isSearching: Boolean = false,
+    val isExtracting: Boolean = false,
+    val hasSearched: Boolean = false,
+    val activeMode: StreamMode = StreamMode.VIDEO,
+    val activeQuality: StreamQuality = StreamQuality.Q720,
+    val errorMessage: String? = null,
+    val ytDlpVersion: String? = null,
+    val quickJsStatus: JsEngineCheck.Status = JsEngineCheck.Status.MISSING,
+    val isUpdatingYtDlp: Boolean = false,
+    val ytDlpStatusMessage: String? = null,
+    val isCheckingUpdate: Boolean = false,
+    val pendingUpdate: AppUpdateInfo? = null,
+    val updateProgress: Int? = null,
+    val updateMessage: String? = null
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = SettingsPrefs(application)
+    val settings: StateFlow<StreamSettings> = prefs.settingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = StreamSettings()
+    )
+
+    private val _uiState = MutableStateFlow(StreamUiState())
+    val uiState: StateFlow<StreamUiState> = _uiState.asStateFlow()
+
+    val currentStream: StateFlow<ResolvedStream?> = PlaybackHolder.currentStream
+    val isPlaying: StateFlow<Boolean> = PlaybackHolder.isPlaying
+    val activePlayer = PlaybackHolder.activePlayer
+
+    private var controller: MediaController? = null
+
+    init {
+        connectMediaSession()
+        refreshEngineInfo()
+        viewModelScope.launch {
+            val initial = prefs.settingsFlow.first()
+            _uiState.value = _uiState.value.copy(
+                activeQuality = initial.defaultQuality,
+                activeMode = if (initial.audioOnlyDefault) StreamMode.AUDIO else StreamMode.VIDEO
+            )
+        }
+    }
+
+    private fun connectMediaSession() {
+        val ctx = getApplication<Application>()
+        val token = SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))
+        val future = MediaController.Builder(ctx, token).buildAsync()
+        future.addListener(
+            {
+                runCatching { controller = future.get() }
+            },
+            MoreExecutors.directExecutor()
+        )
+    }
+
+    fun selectTab(index: Int) {
+        _uiState.value = _uiState.value.copy(selectedTab = index, errorMessage = null)
+    }
+
+    fun updateQuery(text: String) {
+        _uiState.value = _uiState.value.copy(query = text, errorMessage = null)
+    }
+
+    fun submitQueryOrLink(rawInput: String = _uiState.value.query) {
+        val input = rawInput.trim()
+        if (input.isBlank()) return
+        val extractedUrl = UrlHelper.extractFirstUrl(input)
+        if (extractedUrl != null && UrlHelper.isLikelyUrl(extractedUrl)) {
+            playUrl(extractedUrl, forceAudioOnly = settings.value.audioOnlyDefault)
+        } else {
+            searchYouTube(input)
+        }
+    }
+
+    fun searchYouTube(query: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                query = query,
+                isSearching = true,
+                hasSearched = true,
+                errorMessage = null
+            )
+            StreamExtractor.searchYouTube(ctx, query)
+                .onSuccess { list ->
+                    _uiState.value = _uiState.value.copy(results = list, isSearching = false)
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isSearching = false,
+                        errorMessage = err.message ?: "Search failed"
+                    )
+                }
+        }
+    }
+
+    fun playUrl(
+        url: String,
+        forceAudioOnly: Boolean = false,
+        qualityOverride: StreamQuality? = null,
+        resumePositionMs: Long = 0L
+    ) {
+        val ctx = getApplication<Application>()
+        val targetQuality = qualityOverride ?: _uiState.value.activeQuality
+        val targetMode = if (forceAudioOnly) StreamMode.AUDIO else StreamMode.VIDEO
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                isExtracting = true,
+                errorMessage = null,
+                activeMode = targetMode,
+                activeQuality = targetQuality
+            )
+            StreamExtractor.resolveStream(ctx, url, targetQuality, forceAudioOnly)
+                .onSuccess { resolved ->
+                    PlaybackService.loadAndPlay(resolved, resumePositionMs)
+                    _uiState.value = _uiState.value.copy(
+                        isExtracting = false,
+                        selectedTab = 1
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isExtracting = false,
+                        errorMessage = err.message ?: "Unable to resolve stream"
+                    )
+                }
+        }
+    }
+
+    fun switchMode(mode: StreamMode) {
+        val stream = currentStream.value ?: run {
+            _uiState.value = _uiState.value.copy(activeMode = mode)
+            return
+        }
+        if ((mode == StreamMode.AUDIO) == stream.isAudioOnly) return
+        val pos = activePlayer.value?.currentPosition ?: 0L
+        playUrl(
+            url = stream.sourceUrl,
+            forceAudioOnly = mode == StreamMode.AUDIO,
+            qualityOverride = _uiState.value.activeQuality,
+            resumePositionMs = pos
+        )
+    }
+
+    fun switchQuality(quality: StreamQuality) {
+        val stream = currentStream.value ?: run {
+            _uiState.value = _uiState.value.copy(activeQuality = quality)
+            return
+        }
+        val pos = activePlayer.value?.currentPosition ?: 0L
+        playUrl(
+            url = stream.sourceUrl,
+            forceAudioOnly = false,
+            qualityOverride = quality,
+            resumePositionMs = pos
+        )
+    }
+
+    fun togglePlayPause() {
+        val p = activePlayer.value ?: return
+        if (p.isPlaying) p.pause() else p.play()
+    }
+
+    fun seekBy(deltaMs: Long) {
+        val p = activePlayer.value ?: return
+        val target = (p.currentPosition + deltaMs).coerceAtLeast(0L)
+        p.seekTo(target)
+    }
+
+    fun stopPlayback() {
+        PlaybackService.stopPlayback()
+    }
+
+    fun refreshEngineInfo() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            val ver = StreamExtractor.getYtDlpVersion(ctx)
+            val qjs = JsEngineCheck.status(ctx)
+            _uiState.value = _uiState.value.copy(ytDlpVersion = ver, quickJsStatus = qjs)
+        }
+    }
+
+    fun updateYtDlp() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isUpdatingYtDlp = true, ytDlpStatusMessage = null)
+            StreamExtractor.updateYtDlp(ctx)
+                .onSuccess { status ->
+                    val ver = StreamExtractor.getYtDlpVersion(ctx)
+                    val msg = when (status) {
+                        YoutubeDL.UpdateStatus.DONE -> "DONE"
+                        else -> "UP_TO_DATE"
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        isUpdatingYtDlp = false,
+                        ytDlpVersion = ver,
+                        ytDlpStatusMessage = msg
+                    )
+                }
+                .onFailure {
+                    _uiState.value = _uiState.value.copy(
+                        isUpdatingYtDlp = false,
+                        ytDlpStatusMessage = "FAILED"
+                    )
+                }
+        }
+    }
+
+    fun setTheme(key: String) = viewModelScope.launch { prefs.setThemeVariant(key) }
+    fun setLanguage(code: String) = viewModelScope.launch { prefs.setLanguageCode(code) }
+    fun setDefaultQuality(q: StreamQuality) = viewModelScope.launch {
+        prefs.setDefaultQuality(q)
+        _uiState.value = _uiState.value.copy(activeQuality = q)
+    }
+    fun setBackgroundAudio(enabled: Boolean) = viewModelScope.launch { prefs.setBackgroundAudio(enabled) }
+    fun setAudioOnlyDefault(enabled: Boolean) = viewModelScope.launch { prefs.setAudioOnlyDefault(enabled) }
+
+    fun checkForAppUpdate() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isCheckingUpdate = true, updateMessage = null)
+            AppUpdateChecker.checkForUpdate(ctx)
+                .onSuccess { info ->
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingUpdate = false,
+                        pendingUpdate = info,
+                        updateMessage = if (info == null) "LATEST" else null
+                    )
+                }
+                .onFailure {
+                    _uiState.value = _uiState.value.copy(
+                        isCheckingUpdate = false,
+                        updateMessage = "FAILED"
+                    )
+                }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.value = _uiState.value.copy(pendingUpdate = null, updateProgress = null)
+    }
+
+    fun downloadOrInstallUpdate() {
+        val ctx = getApplication<Application>()
+        val info = _uiState.value.pendingUpdate ?: return
+        val cached = AppUpdateChecker.getCachedApkIfValid(ctx, info)
+        if (cached != null) {
+            AppUpdateChecker.installOrRequestPermission(ctx, cached, info.versionCode)
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(updateProgress = 0)
+            AppUpdateChecker.downloadAndPrepareApk(ctx, info) { progress ->
+                _uiState.value = _uiState.value.copy(updateProgress = progress)
+            }.onSuccess { file ->
+                _uiState.value = _uiState.value.copy(updateProgress = 100)
+                AppUpdateChecker.installOrRequestPermission(ctx, file, info.versionCode)
+            }.onFailure {
+                _uiState.value = _uiState.value.copy(updateProgress = null, updateMessage = "FAILED")
+            }
+        }
+    }
+
+    override fun onCleared() {
+        controller?.release()
+        controller = null
+        super.onCleared()
+    }
+}

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VM Stream</string>
+    <string name="tab_search">खोजें</string>
+    <string name="tab_player">प्लेयर</string>
+    <string name="tab_settings">सेटिंग्स</string>
+
+    <!-- Home / Search -->
+    <string name="search_hint">YouTube खोजें या लिंक पेस्ट करें…</string>
+    <string name="action_go">खोजें</string>
+    <string name="action_paste">पेस्ट</string>
+    <string name="action_clear">साफ़ करें</string>
+    <string name="action_play_link">लिंक चलाएँ</string>
+    <string name="action_play_audio">ऑडियो</string>
+    <string name="section_results">परिणाम</string>
+    <string name="searching">YouTube पर खोज जारी है…</string>
+    <string name="extracting_stream">स्ट्रीम तैयार हो रही है…</string>
+    <string name="empty_search_title">बिना विज्ञापन स्ट्रीमिंग</string>
+    <string name="empty_search_subtitle">YouTube खोजें या Instagram, Facebook, X, Reddit, Vimeo, SoundCloud या JioSaavn से लिंक पेस्ट/शेयर करें।</string>
+    <string name="no_results">कोई परिणाम नहीं मिला</string>
+    <string name="error_no_url">क्लिपबोर्ड में कोई सही लिंक नहीं मिला</string>
+
+    <!-- Player -->
+    <string name="nothing_playing">अभी कुछ नहीं चल रहा</string>
+    <string name="nothing_playing_hint">स्ट्रीम शुरू करने के लिए वीडियो खोजें या लिंक पेस्ट करें।</string>
+    <string name="mode_video">वीडियो</string>
+    <string name="mode_audio">केवल ऑडियो</string>
+    <string name="quality_label">क्वालिटी</string>
+    <string name="quality_auto">ऑटो</string>
+    <string name="quality_1080">1080p</string>
+    <string name="quality_720">720p</string>
+    <string name="quality_480">480p</string>
+    <string name="quality_360">360p</string>
+    <string name="merged_stream_badge">HD मर्ज</string>
+    <string name="direct_stream_badge">डायरेक्ट</string>
+    <string name="audio_stream_badge">बैकग्राउंड ऑडियो</string>
+    <string name="action_pip">PiP</string>
+    <string name="action_open_player">प्लेयर खोलें</string>
+    <string name="action_play_pause">चलाएँ या रोकें</string>
+    <string name="action_replay_10">10 सेकंड पीछे</string>
+    <string name="action_forward_10">10 सेकंड आगे</string>
+    <string name="action_stop">प्लेबैक बंद करें</string>
+    <string name="playback_channel_name">VM Stream प्लेबैक</string>
+
+    <!-- Settings -->
+    <string name="section_appearance">दिखावट</string>
+    <string name="theme_label">थीम</string>
+    <string name="theme_midnight_cyan">मिडनाइट</string>
+    <string name="theme_amoled_black">AMOLED</string>
+    <string name="theme_emerald">एमराल्ड</string>
+    <string name="theme_royal_violet">वायलेट</string>
+    <string name="theme_daylight">डेलाइट</string>
+    <string name="language_label">भाषा</string>
+    <string name="lang_english">English</string>
+    <string name="lang_hindi">हिन्दी</string>
+
+    <string name="section_playback">प्लेबैक</string>
+    <string name="default_quality_label">डिफ़ॉल्ट वीडियो क्वालिटी</string>
+    <string name="background_audio_title">बैकग्राउंड ऑडियो</string>
+    <string name="background_audio_desc">मिनिमाइज़ या स्क्रीन बंद होने पर भी ऑडियो चालू रखें</string>
+    <string name="audio_only_default_title">ऑडियो मोड में शुरू करें</string>
+    <string name="audio_only_default_desc">डेटा बचाने के लिए पहले केवल ऑडियो चलाएँ</string>
+
+    <string name="section_engine">स्ट्रीम इंजन</string>
+    <string name="ytdlp_version_label">yt-dlp वर्ज़न</string>
+    <string name="ytdlp_unknown">जाँच जारी है…</string>
+    <string name="quickjs_label">QuickJS रनटाइम</string>
+    <string name="quickjs_ready">तैयार</string>
+    <string name="quickjs_missing">नहीं मिला</string>
+    <string name="quickjs_blocked">ब्लॉक है</string>
+    <string name="action_update_ytdlp">yt-dlp अपडेट करें</string>
+    <string name="ytdlp_updating">yt-dlp अपडेट हो रहा है…</string>
+    <string name="ytdlp_updated">yt-dlp पहले से अपडेट है</string>
+    <string name="ytdlp_update_failed">yt-dlp अपडेट विफल रहा</string>
+
+    <string name="section_about">ऐप व अपडेट</string>
+    <string name="version_label">वर्ज़न</string>
+    <string name="action_check_update">अपडेट जाँचें</string>
+    <string name="update_checking">जाँच जारी है…</string>
+    <string name="update_up_to_date">आप पहले से नवीनतम वर्ज़न पर हैं</string>
+    <string name="update_available_title">नया अपडेट उपलब्ध है</string>
+    <string name="update_download">डाउनलोड करें</string>
+    <string name="update_install">इंस्टॉल करें</string>
+    <string name="update_cancel">बाद में</string>
+    <string name="update_failed">अपडेट जाँच विफल रही</string>
+</resources>

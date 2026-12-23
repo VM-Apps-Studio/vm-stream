@@ -1,0 +1,304 @@
+package com.vmapps.stream.engine
+
+import android.content.Context
+import com.vmapps.stream.data.ResolvedStream
+import com.vmapps.stream.data.StreamQuality
+import com.vmapps.stream.data.StreamSearchResult
+import com.vmapps.stream.data.UrlHelper
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+object StreamExtractor {
+
+    @Volatile
+    private var initialized = false
+
+    fun ensureInitialized(context: Context): Result<Unit> {
+        if (initialized) return Result.success(Unit)
+        return synchronized(this) {
+            if (initialized) return@synchronized Result.success(Unit)
+            runCatching {
+                YoutubeDL.getInstance().init(context.applicationContext)
+                initialized = true
+            }
+        }
+    }
+
+    suspend fun getYtDlpVersion(context: Context): String? = withContext(Dispatchers.IO) {
+        ensureInitialized(context)
+        runCatching { YoutubeDL.getInstance().version(context.applicationContext) }.getOrNull()
+    }
+
+    suspend fun updateYtDlp(context: Context): Result<YoutubeDL.UpdateStatus?> =
+        withContext(Dispatchers.IO) {
+            ensureInitialized(context).getOrElse { return@withContext Result.failure(it) }
+            runCatching {
+                YoutubeDL.getInstance().updateYoutubeDL(
+                    context.applicationContext,
+                    YoutubeDL.UpdateChannel.STABLE
+                )
+            }
+        }
+
+    suspend fun searchYouTube(
+        context: Context,
+        query: String,
+        limit: Int = 12
+    ): Result<List<StreamSearchResult>> = withContext(Dispatchers.IO) {
+        ensureInitialized(context).getOrElse { return@withContext Result.failure(it) }
+        val cleanQuery = query.trim()
+        if (cleanQuery.isBlank()) return@withContext Result.success(emptyList())
+
+        runCatching {
+            val request = YoutubeDLRequest("ytsearch$limit:$cleanQuery").apply {
+                addOption("--dump-json")
+                addOption("--flat-playlist")
+                addOption("--no-warnings")
+                addOption("--no-check-certificates")
+                applyRuntimeOptions(context)
+            }
+            val response = YoutubeDL.getInstance().execute(request)
+            val results = mutableListOf<StreamSearchResult>()
+            response.out.lineSequence()
+                .map { it.trim() }
+                .filter { it.startsWith("{") }
+                .forEach { line ->
+                    val obj = runCatching { JSONObject(line) }.getOrNull() ?: return@forEach
+                    val id = obj.optString("id").ifBlank { return@forEach }
+                    val rawUrl = obj.optString("url")
+                    val watchUrl = when {
+                        rawUrl.startsWith("http") -> rawUrl
+                        else -> "https://www.youtube.com/watch?v=$id"
+                    }
+                    val title = obj.optString("title", id)
+                    val uploader = obj.optString("uploader", obj.optString("channel", "YouTube"))
+                    val duration = obj.optDouble("duration", 0.0).toLong().coerceAtLeast(0L)
+                    results.add(
+                        StreamSearchResult(
+                            id = id,
+                            title = title,
+                            uploader = uploader,
+                            durationSec = duration,
+                            url = watchUrl,
+                            sourceHost = "YouTube"
+                        )
+                    )
+                }
+            results
+        }
+    }
+
+    suspend fun resolveStream(
+        context: Context,
+        url: String,
+        quality: StreamQuality,
+        audioOnly: Boolean
+    ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
+        ensureInitialized(context).getOrElse { return@withContext Result.failure(it) }
+        runCatching {
+            val request = YoutubeDLRequest(url.trim()).apply {
+                addOption("--dump-single-json")
+                addOption("--no-playlist")
+                addOption("--no-warnings")
+                addOption("--no-check-certificates")
+                applyRuntimeOptions(context)
+            }
+            val response = YoutubeDL.getInstance().execute(request)
+            val jsonLine = response.out.lineSequence()
+                .map { it.trim() }
+                .lastOrNull { it.startsWith("{") }
+                ?: error("No playable stream metadata returned")
+
+            val root = JSONObject(jsonLine)
+            val title = root.optString("title", UrlHelper.hostLabel(url))
+            val uploader = root.optString("uploader", root.optString("channel", UrlHelper.hostLabel(url)))
+            val duration = root.optDouble("duration", 0.0).toLong().coerceAtLeast(0L)
+            val headers = parseHeaders(root.optJSONObject("http_headers"))
+            val formats = root.optJSONArray("formats") ?: JSONArray()
+
+            if (audioOnly) {
+                val bestAudio = pickBestAudio(formats)
+                val fallbackDirect = root.optString("url").takeIf { it.startsWith("http") }
+                val streamUrl = bestAudio?.optString("url")?.takeIf { it.startsWith("http") }
+                    ?: fallbackDirect
+                    ?: error("No audio stream found")
+                val mergedHeaders = headers + parseHeaders(bestAudio?.optJSONObject("http_headers"))
+                return@runCatching ResolvedStream(
+                    sourceUrl = url,
+                    title = title,
+                    uploader = uploader,
+                    durationSec = duration,
+                    videoUrl = null,
+                    audioUrl = streamUrl,
+                    isMerged = false,
+                    isAudioOnly = true,
+                    qualityLabel = "Audio",
+                    httpHeaders = mergedHeaders,
+                    sourceHost = UrlHelper.hostLabel(url)
+                )
+            }
+
+            val maxH = quality.maxHeight
+            val progressive = pickBestProgressive(formats, maxH)
+            val videoOnly = pickBestVideoOnly(formats, maxH)
+            val audioOnlyFmt = pickBestAudio(formats)
+
+            // Prefer separate HD video+audio merged via Media3 MergingMediaSource when higher quality
+            val progHeight = progressive?.optInt("height", 0) ?: 0
+            val sepHeight = videoOnly?.optInt("height", 0) ?: 0
+            val useSeparate = videoOnly != null && audioOnlyFmt != null &&
+                (progressive == null || sepHeight > progHeight)
+
+            if (useSeparate) {
+                val vUrl = videoOnly!!.optString("url")
+                val aUrl = audioOnlyFmt!!.optString("url")
+                val mergedHeaders = headers +
+                    parseHeaders(videoOnly.optJSONObject("http_headers")) +
+                    parseHeaders(audioOnlyFmt.optJSONObject("http_headers"))
+                val qLabel = if (sepHeight > 0) "${sepHeight}p" else quality.key
+                return@runCatching ResolvedStream(
+                    sourceUrl = url,
+                    title = title,
+                    uploader = uploader,
+                    durationSec = duration,
+                    videoUrl = vUrl,
+                    audioUrl = aUrl,
+                    isMerged = true,
+                    isAudioOnly = false,
+                    qualityLabel = qLabel,
+                    httpHeaders = mergedHeaders,
+                    sourceHost = UrlHelper.hostLabel(url)
+                )
+            }
+
+            if (progressive != null) {
+                val pUrl = progressive.optString("url")
+                val mergedHeaders = headers + parseHeaders(progressive.optJSONObject("http_headers"))
+                val qLabel = if (progHeight > 0) "${progHeight}p" else "Auto"
+                return@runCatching ResolvedStream(
+                    sourceUrl = url,
+                    title = title,
+                    uploader = uploader,
+                    durationSec = duration,
+                    videoUrl = pUrl,
+                    audioUrl = null,
+                    isMerged = false,
+                    isAudioOnly = false,
+                    qualityLabel = qLabel,
+                    httpHeaders = mergedHeaders,
+                    sourceHost = UrlHelper.hostLabel(url)
+                )
+            }
+
+            val directUrl = root.optString("url").takeIf { it.startsWith("http") }
+                ?: error("No playable format found")
+            ResolvedStream(
+                sourceUrl = url,
+                title = title,
+                uploader = uploader,
+                durationSec = duration,
+                videoUrl = directUrl,
+                audioUrl = null,
+                isMerged = false,
+                isAudioOnly = false,
+                qualityLabel = "Auto",
+                httpHeaders = headers,
+                sourceHost = UrlHelper.hostLabel(url)
+            )
+        }
+    }
+
+    private fun YoutubeDLRequest.applyRuntimeOptions(context: Context) {
+        VmTlsPluginInstaller.ensurePluginDir(context)?.let { dir ->
+            addOption("--plugin-dirs", dir.absolutePath)
+        }
+        val ver = runCatching { YoutubeDL.getInstance().version(context.applicationContext) }.getOrNull()
+        if (JsEngineCheck.isUsed(context, ver)) {
+            JsEngineCheck.quickJsFile(context)?.let { qjs ->
+                addOption("--js-runtimes", "quickjs:${qjs.absolutePath}")
+            }
+        }
+    }
+
+    private fun parseHeaders(obj: JSONObject?): Map<String, String> {
+        if (obj == null) return emptyMap()
+        val map = mutableMapOf<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val v = obj.optString(k)
+            if (v.isNotBlank()) map[k] = v
+        }
+        return map
+    }
+
+    private fun isHttpPlayable(fmt: JSONObject): Boolean {
+        val url = fmt.optString("url")
+        if (!url.startsWith("http")) return false
+        val proto = fmt.optString("protocol").lowercase()
+        return proto.isEmpty() || "http" in proto || "m3u8" in proto
+    }
+
+    private fun pickBestAudio(formats: JSONArray): JSONObject? {
+        val candidates = mutableListOf<JSONObject>()
+        for (i in 0 until formats.length()) {
+            val f = formats.optJSONObject(i) ?: continue
+            if (!isHttpPlayable(f)) continue
+            val acodec = f.optString("acodec", "none")
+            val vcodec = f.optString("vcodec", "none")
+            if (acodec != "none" && vcodec == "none") {
+                candidates.add(f)
+            }
+        }
+        return candidates.maxByOrNull { f ->
+            val extBonus = if (f.optString("ext") in listOf("m4a", "mp4", "mp3", "aac")) 200 else 0
+            extBonus + f.optDouble("abr", 0.0).toInt() + f.optDouble("tbr", 0.0).toInt()
+        }
+    }
+
+    private fun pickBestVideoOnly(formats: JSONArray, maxHeight: Int): JSONObject? {
+        val candidates = mutableListOf<JSONObject>()
+        for (i in 0 until formats.length()) {
+            val f = formats.optJSONObject(i) ?: continue
+            if (!isHttpPlayable(f)) continue
+            val vcodec = f.optString("vcodec", "none")
+            val acodec = f.optString("acodec", "none")
+            val height = f.optInt("height", 0)
+            if (vcodec != "none" && acodec == "none" && height > 0) {
+                candidates.add(f)
+            }
+        }
+        val withinCap = candidates.filter { it.optInt("height", 0) <= maxHeight }
+        val pool = if (withinCap.isNotEmpty()) withinCap else candidates
+        return pool.maxByOrNull { f ->
+            val extBonus = if (f.optString("ext") == "mp4") 100_000 else 0
+            extBonus + (f.optInt("height", 0) * 100) + f.optDouble("tbr", 0.0).toInt()
+        }
+    }
+
+    private fun pickBestProgressive(formats: JSONArray, maxHeight: Int): JSONObject? {
+        val candidates = mutableListOf<JSONObject>()
+        for (i in 0 until formats.length()) {
+            val f = formats.optJSONObject(i) ?: continue
+            if (!isHttpPlayable(f)) continue
+            val vcodec = f.optString("vcodec", "none")
+            val acodec = f.optString("acodec", "none")
+            if (vcodec != "none" && acodec != "none") {
+                candidates.add(f)
+            }
+        }
+        val withinCap = candidates.filter {
+            val h = it.optInt("height", 0)
+            h == 0 || h <= maxHeight
+        }
+        val pool = if (withinCap.isNotEmpty()) withinCap else candidates
+        return pool.maxByOrNull { f ->
+            val extBonus = if (f.optString("ext") == "mp4") 100_000 else 0
+            extBonus + (f.optInt("height", 0) * 100) + f.optDouble("tbr", 0.0).toInt()
+        }
+    }
+}

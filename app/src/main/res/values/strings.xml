@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VM Stream</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_player">Player</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Home / Search -->
+    <string name="search_hint">Search YouTube or paste any link…</string>
+    <string name="action_go">Go</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_play_link">Play link</string>
+    <string name="action_play_audio">Audio</string>
+    <string name="section_results">Results</string>
+    <string name="searching">Searching YouTube…</string>
+    <string name="extracting_stream">Resolving stream…</string>
+    <string name="empty_search_title">Ad-free streaming</string>
+    <string name="empty_search_subtitle">Search YouTube or paste/share a link from Instagram, Facebook, X, Reddit, Vimeo, SoundCloud, or JioSaavn.</string>
+    <string name="no_results">No results found</string>
+    <string name="error_no_url">No valid link found in clipboard</string>
+
+    <!-- Player -->
+    <string name="nothing_playing">Nothing playing yet</string>
+    <string name="nothing_playing_hint">Search a video or paste a link to start streaming.</string>
+    <string name="mode_video">Video</string>
+    <string name="mode_audio">Audio only</string>
+    <string name="quality_label">Quality</string>
+    <string name="quality_auto">Auto</string>
+    <string name="quality_1080">1080p</string>
+    <string name="quality_720">720p</string>
+    <string name="quality_480">480p</string>
+    <string name="quality_360">360p</string>
+    <string name="merged_stream_badge">HD merged</string>
+    <string name="direct_stream_badge">Direct</string>
+    <string name="audio_stream_badge">Background audio</string>
+    <string name="action_pip">PiP</string>
+    <string name="action_open_player">Open player</string>
+    <string name="action_play_pause">Play or pause</string>
+    <string name="action_replay_10">Back 10 seconds</string>
+    <string name="action_forward_10">Forward 10 seconds</string>
+    <string name="action_stop">Stop playback</string>
+    <string name="playback_channel_name">VM Stream Playback</string>
+
+    <!-- Settings -->
+    <string name="section_appearance">Appearance</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_midnight_cyan">Midnight</string>
+    <string name="theme_amoled_black">AMOLED</string>
+    <string name="theme_emerald">Emerald</string>
+    <string name="theme_royal_violet">Violet</string>
+    <string name="theme_daylight">Daylight</string>
+    <string name="language_label">Language</string>
+    <string name="lang_english">English</string>
+    <string name="lang_hindi">हिन्दी</string>
+
+    <string name="section_playback">Playback</string>
+    <string name="default_quality_label">Default video quality</string>
+    <string name="background_audio_title">Background audio</string>
+    <string name="background_audio_desc">Keep audio playing when minimized or screen is off</string>
+    <string name="audio_only_default_title">Start in audio mode</string>
+    <string name="audio_only_default_desc">Save data by streaming audio first</string>
+
+    <string name="section_engine">Stream Engine</string>
+    <string name="ytdlp_version_label">yt-dlp version</string>
+    <string name="ytdlp_unknown">Checking…</string>
+    <string name="quickjs_label">QuickJS runtime</string>
+    <string name="quickjs_ready">Ready</string>
+    <string name="quickjs_missing">Missing</string>
+    <string name="quickjs_blocked">Blocked</string>
+    <string name="action_update_ytdlp">Update yt-dlp</string>
+    <string name="ytdlp_updating">Updating yt-dlp…</string>
+    <string name="ytdlp_updated">yt-dlp is up to date</string>
+    <string name="ytdlp_update_failed">yt-dlp update failed</string>
+
+    <string name="section_about">App &amp; Updates</string>
+    <string name="version_label">Version</string>
+    <string name="action_check_update">Check update</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">Already on the latest version</string>
+    <string name="update_available_title">Update available</string>
+    <string name="update_download">Download</string>
+    <string name="update_install">Install now</string>
+    <string name="update_cancel">Later</string>
+    <string name="update_failed">Update check failed</string>
+</resources>
