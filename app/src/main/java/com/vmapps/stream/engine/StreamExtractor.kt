@@ -17,6 +17,21 @@ object StreamExtractor {
     @Volatile
     private var initialized = false
 
+    fun playerClientLadder(context: Context): List<String?> {
+        val ver = runCatching { YoutubeDL.getInstance().version(context.applicationContext) }.getOrNull()
+        val jsUsed = JsEngineCheck.isUsed(context, ver)
+        return listOf(
+            if (jsUsed) "youtube:player_client=default,-tv_samsung" else null,
+            "youtube:player_client=web_safari",
+            "youtube:player_client=default,-web_embedded,-android_sdkless"
+        )
+    }
+
+    fun isYouTubeUrl(url: String): Boolean {
+        val u = url.lowercase()
+        return "youtube.com" in u || "youtu.be" in u
+    }
+
     fun ensureInitialized(context: Context): Result<Unit> {
         if (initialized) return Result.success(Unit)
         return synchronized(this) {
@@ -67,7 +82,7 @@ object StreamExtractor {
                 addOption("--flat-playlist")
                 addOption("--no-warnings")
                 addOption("--no-check-certificates")
-                applyRuntimeOptions(context)
+                applyRuntimeOptions(context, playerClientArg = null, clearCache = false)
             }
             val response = YoutubeDL.getInstance().execute(request)
             val results = mutableListOf<StreamSearchResult>()
@@ -104,125 +119,155 @@ object StreamExtractor {
         context: Context,
         url: String,
         quality: StreamQuality,
-        audioOnly: Boolean
+        audioOnly: Boolean,
+        clientIndex: Int = 0
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         ensureInitialized(context).getOrElse { return@withContext Result.failure(it) }
-        runCatching {
-            val request = YoutubeDLRequest(url.trim()).apply {
-                addOption("--dump-single-json")
-                addOption("--no-playlist")
-                addOption("--no-warnings")
-                addOption("--no-check-certificates")
-                applyRuntimeOptions(context)
+        val isYt = isYouTubeUrl(url)
+        val ladder = if (isYt) playerClientLadder(context) else listOf(null)
+        val safeStart = clientIndex.coerceIn(0, (ladder.size - 1).coerceAtLeast(0))
+
+        var lastError: Throwable? = null
+        for (idx in safeStart until ladder.size) {
+            val clientArg = ladder[idx]
+            val result = runCatching {
+                val request = YoutubeDLRequest(url.trim()).apply {
+                    addOption("--dump-single-json")
+                    addOption("--no-playlist")
+                    addOption("--no-warnings")
+                    addOption("--no-check-certificates")
+                    applyRuntimeOptions(context, playerClientArg = clientArg, clearCache = idx > 0)
+                }
+                val response = YoutubeDL.getInstance().execute(request)
+                val jsonLine = response.out.lineSequence()
+                    .map { it.trim() }
+                    .lastOrNull { it.startsWith("{") }
+                    ?: error("No playable stream metadata returned")
+                parseResolvedStream(url, jsonLine, quality, audioOnly, idx)
             }
-            val response = YoutubeDL.getInstance().execute(request)
-            val jsonLine = response.out.lineSequence()
-                .map { it.trim() }
-                .lastOrNull { it.startsWith("{") }
-                ?: error("No playable stream metadata returned")
+            if (result.isSuccess) return@withContext result
+            lastError = result.exceptionOrNull()
+        }
+        Result.failure(lastError ?: IllegalStateException("Unable to resolve stream"))
+    }
 
-            val root = JSONObject(jsonLine)
-            val title = root.optString("title", UrlHelper.hostLabel(url))
-            val uploader = root.optString("uploader", root.optString("channel", UrlHelper.hostLabel(url)))
-            val duration = root.optDouble("duration", 0.0).toLong().coerceAtLeast(0L)
-            val baseHeaders = parseHeaders(root.optJSONObject("http_headers"))
-            val formats = root.optJSONArray("formats") ?: JSONArray()
+    private fun parseResolvedStream(
+        url: String,
+        jsonLine: String,
+        quality: StreamQuality,
+        audioOnly: Boolean,
+        clientIndex: Int
+    ): ResolvedStream {
+        val root = JSONObject(jsonLine)
+        val title = root.optString("title", UrlHelper.hostLabel(url))
+        val uploader = root.optString("uploader", root.optString("channel", UrlHelper.hostLabel(url)))
+        val duration = root.optDouble("duration", 0.0).toLong().coerceAtLeast(0L)
+        val baseHeaders = parseHeaders(root.optJSONObject("http_headers"))
+        val formats = root.optJSONArray("formats") ?: JSONArray()
 
-            if (audioOnly) {
-                val bestAudio = pickBestAudio(formats)
-                val fallbackDirect = root.optString("url").takeIf { it.startsWith("http") }
-                val streamUrl = bestAudio?.optString("url")?.takeIf { it.startsWith("http") }
-                    ?: fallbackDirect
-                    ?: error("No audio stream found")
-                val aHeaders = baseHeaders + parseHeaders(bestAudio?.optJSONObject("http_headers"))
-                return@runCatching ResolvedStream(
-                    sourceUrl = url,
-                    title = title,
-                    uploader = uploader,
-                    durationSec = duration,
-                    videoUrl = null,
-                    audioUrl = streamUrl,
-                    isMerged = false,
-                    isAudioOnly = true,
-                    qualityLabel = "Audio",
-                    audioHeaders = aHeaders,
-                    sourceHost = UrlHelper.hostLabel(url)
-                )
-            }
-
-            val maxH = quality.maxHeight
-            val progressive = pickBestProgressive(formats, maxH)
-            val videoOnly = pickBestVideoOnly(formats, maxH)
-            val audioOnlyFmt = pickBestAudio(formats)
-            val fallbackProgUrl = progressive?.optString("url")?.takeIf { it.startsWith("http") }
-
-            val progHeight = progressive?.optInt("height", 0) ?: 0
-            val sepHeight = videoOnly?.optInt("height", 0) ?: 0
-            // Prefer hardware-friendly H.264/MP4 progressive if >= target; otherwise merge separate video+audio
-            val useSeparate = videoOnly != null && audioOnlyFmt != null &&
-                (progressive == null || sepHeight > progHeight)
-
-            if (useSeparate) {
-                val vUrl = videoOnly!!.optString("url")
-                val aUrl = audioOnlyFmt!!.optString("url")
-                val vHeaders = baseHeaders + parseHeaders(videoOnly.optJSONObject("http_headers"))
-                val aHeaders = baseHeaders + parseHeaders(audioOnlyFmt.optJSONObject("http_headers"))
-                val qLabel = if (sepHeight > 0) "${sepHeight}p" else quality.key
-                return@runCatching ResolvedStream(
-                    sourceUrl = url,
-                    title = title,
-                    uploader = uploader,
-                    durationSec = duration,
-                    videoUrl = vUrl,
-                    audioUrl = aUrl,
-                    fallbackProgressiveUrl = fallbackProgUrl,
-                    isMerged = true,
-                    isAudioOnly = false,
-                    qualityLabel = qLabel,
-                    videoHeaders = vHeaders,
-                    audioHeaders = aHeaders,
-                    sourceHost = UrlHelper.hostLabel(url)
-                )
-            }
-
-            if (progressive != null) {
-                val pUrl = progressive.optString("url")
-                val pHeaders = baseHeaders + parseHeaders(progressive.optJSONObject("http_headers"))
-                val qLabel = if (progHeight > 0) "${progHeight}p" else "Auto"
-                return@runCatching ResolvedStream(
-                    sourceUrl = url,
-                    title = title,
-                    uploader = uploader,
-                    durationSec = duration,
-                    videoUrl = pUrl,
-                    audioUrl = null,
-                    isMerged = false,
-                    isAudioOnly = false,
-                    qualityLabel = qLabel,
-                    videoHeaders = pHeaders,
-                    sourceHost = UrlHelper.hostLabel(url)
-                )
-            }
-
-            val directUrl = root.optString("url").takeIf { it.startsWith("http") }
-                ?: error("No playable format found")
-            ResolvedStream(
+        if (audioOnly) {
+            val bestAudio = pickBestAudio(formats)
+            val fallbackDirect = root.optString("url").takeIf { it.startsWith("http") }
+            val streamUrl = bestAudio?.optString("url")?.takeIf { it.startsWith("http") }
+                ?: fallbackDirect
+                ?: error("No audio stream found")
+            val aHeaders = baseHeaders + parseHeaders(bestAudio?.optJSONObject("http_headers"))
+            return ResolvedStream(
                 sourceUrl = url,
                 title = title,
                 uploader = uploader,
                 durationSec = duration,
-                videoUrl = directUrl,
+                videoUrl = null,
+                audioUrl = streamUrl,
+                isMerged = false,
+                isAudioOnly = true,
+                qualityLabel = "Audio",
+                audioHeaders = aHeaders,
+                sourceHost = UrlHelper.hostLabel(url),
+                clientIndex = clientIndex
+            )
+        }
+
+        val maxH = quality.maxHeight
+        val progressive = pickBestProgressive(formats, maxH)
+        val videoOnly = pickBestVideoOnly(formats, maxH)
+        val audioOnlyFmt = pickBestAudio(formats)
+        val fallbackProgUrl = progressive?.optString("url")?.takeIf { it.startsWith("http") }
+
+        val progHeight = progressive?.optInt("height", 0) ?: 0
+        val sepHeight = videoOnly?.optInt("height", 0) ?: 0
+        val useSeparate = videoOnly != null && audioOnlyFmt != null &&
+            (progressive == null || sepHeight > progHeight)
+
+        if (useSeparate) {
+            val vUrl = videoOnly!!.optString("url")
+            val aUrl = audioOnlyFmt!!.optString("url")
+            val vHeaders = baseHeaders + parseHeaders(videoOnly.optJSONObject("http_headers"))
+            val aHeaders = baseHeaders + parseHeaders(audioOnlyFmt.optJSONObject("http_headers"))
+            val qLabel = if (sepHeight > 0) "${sepHeight}p" else quality.key
+            return ResolvedStream(
+                sourceUrl = url,
+                title = title,
+                uploader = uploader,
+                durationSec = duration,
+                videoUrl = vUrl,
+                audioUrl = aUrl,
+                fallbackProgressiveUrl = fallbackProgUrl,
+                isMerged = true,
+                isAudioOnly = false,
+                qualityLabel = qLabel,
+                videoHeaders = vHeaders,
+                audioHeaders = aHeaders,
+                sourceHost = UrlHelper.hostLabel(url),
+                clientIndex = clientIndex
+            )
+        }
+
+        if (progressive != null) {
+            val pUrl = progressive.optString("url")
+            val pHeaders = baseHeaders + parseHeaders(progressive.optJSONObject("http_headers"))
+            val qLabel = if (progHeight > 0) "${progHeight}p" else "Auto"
+            return ResolvedStream(
+                sourceUrl = url,
+                title = title,
+                uploader = uploader,
+                durationSec = duration,
+                videoUrl = pUrl,
                 audioUrl = null,
                 isMerged = false,
                 isAudioOnly = false,
-                qualityLabel = "Auto",
-                videoHeaders = baseHeaders,
-                sourceHost = UrlHelper.hostLabel(url)
+                qualityLabel = qLabel,
+                videoHeaders = pHeaders,
+                sourceHost = UrlHelper.hostLabel(url),
+                clientIndex = clientIndex
             )
         }
+
+        val directUrl = root.optString("url").takeIf { it.startsWith("http") }
+            ?: error("No playable format found")
+        return ResolvedStream(
+            sourceUrl = url,
+            title = title,
+            uploader = uploader,
+            durationSec = duration,
+            videoUrl = directUrl,
+            audioUrl = null,
+            isMerged = false,
+            isAudioOnly = false,
+            qualityLabel = "Auto",
+            videoHeaders = baseHeaders,
+            sourceHost = UrlHelper.hostLabel(url),
+            clientIndex = clientIndex
+        )
     }
 
-    private fun YoutubeDLRequest.applyRuntimeOptions(context: Context) {
+    private fun YoutubeDLRequest.applyRuntimeOptions(
+        context: Context,
+        playerClientArg: String?,
+        clearCache: Boolean
+    ) {
+        if (clearCache) addOption("--rm-cache-dir")
+        if (playerClientArg != null) addOption("--extractor-args", playerClientArg)
         VmTlsPluginInstaller.ensurePluginDir(context)?.let { dir ->
             addOption("--plugin-dirs", dir.absolutePath)
         }
@@ -250,7 +295,6 @@ object StreamExtractor {
         val url = fmt.optString("url")
         if (!url.startsWith("http")) return false
         val proto = fmt.optString("protocol").lowercase()
-        // Exclude DASH/HLS fragment manifests in ProgressiveMediaSource; prefer direct HTTP streams
         return proto.isEmpty() || proto == "https" || proto == "http"
     }
 
@@ -279,7 +323,6 @@ object StreamExtractor {
             val vcodec = f.optString("vcodec", "none").lowercase()
             val acodec = f.optString("acodec", "none")
             val height = f.optInt("height", 0)
-            // Avoid AV1 (av01) when devices lack hardware AV1 decoders
             if (vcodec != "none" && acodec == "none" && height > 0 && !vcodec.startsWith("av01")) {
                 candidates.add(f)
             }

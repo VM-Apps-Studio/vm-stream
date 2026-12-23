@@ -40,6 +40,7 @@
     <string name="action_replay_10">Back 10 seconds</string>
     <string name="action_forward_10">Forward 10 seconds</string>
     <string name="action_stop">Stop playback</string>
+    <string name="action_retry">Retry</string>
     <string name="playback_channel_name">VM Stream Playback</string>
 
     <!-- Settings -->

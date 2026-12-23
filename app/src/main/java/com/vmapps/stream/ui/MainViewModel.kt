@@ -72,12 +72,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         connectMediaSession()
         refreshEngineInfo()
+        observeClientRetries()
         viewModelScope.launch {
             val initial = prefs.settingsFlow.first()
             _uiState.value = _uiState.value.copy(
                 activeQuality = initial.defaultQuality,
                 activeMode = if (initial.audioOnlyDefault) StreamMode.AUDIO else StreamMode.VIDEO
             )
+        }
+    }
+
+    private fun observeClientRetries() {
+        viewModelScope.launch {
+            PlaybackHolder.clientRetryEvent.collect { event ->
+                val (stream, nextIndex) = event ?: return@collect
+                PlaybackHolder.clearClientRetry()
+                playUrl(
+                    url = stream.sourceUrl,
+                    forceAudioOnly = stream.isAudioOnly,
+                    qualityOverride = _uiState.value.activeQuality,
+                    resumePositionMs = activePlayer.value?.currentPosition ?: 0L,
+                    clientIndex = nextIndex
+                )
+            }
         }
     }
 
@@ -138,7 +155,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         url: String,
         forceAudioOnly: Boolean = false,
         qualityOverride: StreamQuality? = null,
-        resumePositionMs: Long = 0L
+        resumePositionMs: Long = 0L,
+        clientIndex: Int = 0
     ) {
         val ctx = getApplication<Application>()
         val targetQuality = qualityOverride ?: _uiState.value.activeQuality
@@ -150,7 +168,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 activeMode = targetMode,
                 activeQuality = targetQuality
             )
-            StreamExtractor.resolveStream(ctx, url, targetQuality, forceAudioOnly)
+            StreamExtractor.resolveStream(ctx, url, targetQuality, forceAudioOnly, clientIndex)
                 .onSuccess { resolved ->
                     PlaybackService.loadAndPlay(ctx, resolved, resumePositionMs)
                     _uiState.value = _uiState.value.copy(
@@ -205,6 +223,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val p = activePlayer.value ?: return
         val target = (p.currentPosition + deltaMs).coerceAtLeast(0L)
         p.seekTo(target)
+    }
+
+    fun retryCurrentStream() {
+        val stream = currentStream.value ?: return
+        playUrl(
+            url = stream.sourceUrl,
+            forceAudioOnly = stream.isAudioOnly,
+            qualityOverride = _uiState.value.activeQuality,
+            resumePositionMs = 0L,
+            clientIndex = (stream.clientIndex + 1) % 3
+        )
     }
 
     fun stopPlayback() {

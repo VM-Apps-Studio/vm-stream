@@ -24,7 +24,8 @@ data class StreamSearchResult(
     val uploader: String,
     val durationSec: Long,
     val url: String,
-    val sourceHost: String
+    val sourceHost: String,
+    val clientIndex: Int = 0
 )
 
 data class ResolvedStream(
@@ -40,7 +41,8 @@ data class ResolvedStream(
     val qualityLabel: String,
     val videoHeaders: Map<String, String> = emptyMap(),
     val audioHeaders: Map<String, String> = emptyMap(),
-    val sourceHost: String
+    val sourceHost: String,
+    val clientIndex: Int = 0
 )
 
 object UrlHelper {

@@ -12,6 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -36,6 +37,9 @@ object PlaybackHolder {
     private val _playbackError = MutableStateFlow<String?>(null)
     val playbackError: StateFlow<String?> = _playbackError.asStateFlow()
 
+    private val _clientRetryEvent = MutableStateFlow<Pair<ResolvedStream, Int>?>(null)
+    val clientRetryEvent: StateFlow<Pair<ResolvedStream, Int>?> = _clientRetryEvent.asStateFlow()
+
     @Volatile
     internal var pendingStream: Pair<ResolvedStream, Long>? = null
 
@@ -56,6 +60,14 @@ object PlaybackHolder {
 
     internal fun updateError(message: String?) {
         _playbackError.value = message
+    }
+
+    internal fun requestClientRetry(stream: ResolvedStream, nextClientIndex: Int) {
+        _clientRetryEvent.value = stream to nextClientIndex
+    }
+
+    fun clearClientRetry() {
+        _clientRetryEvent.value = null
     }
 }
 
@@ -100,7 +112,12 @@ class PlaybackService : MediaSessionService() {
                     )
                     playOnPlayer(exoPlayer, downgraded, exoPlayer.currentPosition.coerceAtLeast(0L))
                 } else {
-                    PlaybackHolder.updateError(error.localizedMessage ?: "Playback failed")
+                    val detailed = describePlaybackError(error)
+                    if (cur != null && cur.clientIndex < 2 && com.vmapps.stream.engine.StreamExtractor.isYouTubeUrl(cur.sourceUrl)) {
+                        PlaybackHolder.requestClientRetry(cur, cur.clientIndex + 1)
+                    } else {
+                        PlaybackHolder.updateError(detailed)
+                    }
                 }
             }
         })
@@ -151,6 +168,18 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private fun describePlaybackError(error: PlaybackException): String {
+            var cause: Throwable? = error.cause
+            while (cause != null) {
+                if (cause is HttpDataSource.InvalidResponseCodeException) {
+                    return "HTTP ${cause.responseCode} · ${cause.responseMessage ?: "Stream rejected"}"
+                }
+                cause = cause.cause
+            }
+            return error.errorCodeName.replace("ERROR_CODE_", "").replace('_', ' ') +
+                (error.cause?.localizedMessage?.let { " · $it" } ?: "")
+        }
+
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 

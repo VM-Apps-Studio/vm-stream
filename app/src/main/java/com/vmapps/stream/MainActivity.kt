@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
                                     onTogglePlay = viewModel::togglePlayPause,
                                     onSeekBy = viewModel::seekBy,
                                     onStop = viewModel::stopPlayback,
+                                    onRetry = viewModel::retryCurrentStream,
                                     onSwitchMode = viewModel::switchMode,
                                     onSwitchQuality = viewModel::switchQuality,
                                     contentPadding = contentPadding

@@ -40,6 +40,7 @@
     <string name="action_replay_10">10 सेकंड पीछे</string>
     <string name="action_forward_10">10 सेकंड आगे</string>
     <string name="action_stop">प्लेबैक बंद करें</string>
+    <string name="action_retry">पुनः प्रयास</string>
     <string name="playback_channel_name">VM Stream प्लेबैक</string>
 
     <!-- Settings -->
