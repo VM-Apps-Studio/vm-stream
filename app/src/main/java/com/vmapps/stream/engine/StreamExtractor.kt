@@ -11,6 +11,7 @@ import com.yausername.ffmpeg.FFmpeg
 import java.io.File
 import java.util.UUID
 import com.vmapps.stream.data.ResolvedStream
+import com.vmapps.stream.data.SearchPlatform
 import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.StreamSearchResult
 import com.vmapps.stream.data.UrlHelper
@@ -103,6 +104,18 @@ object StreamExtractor {
             }
         }
 
+    suspend fun searchByPlatform(
+        context: Context,
+        query: String,
+        platform: SearchPlatform,
+        limit: Int = 20
+    ): Result<List<StreamSearchResult>> {
+        return when (platform) {
+            SearchPlatform.SOUNDCLOUD -> NewPipeEngine.searchSoundCloud(query, limit)
+            SearchPlatform.YOUTUBE -> searchYouTube(context, query, limit)
+        }
+    }
+
     suspend fun searchYouTube(
         context: Context,
         query: String,
@@ -171,9 +184,10 @@ object StreamExtractor {
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         val cleanUrl = url.trim()
 
-        // Fast pure-Java NewPipe extraction for YouTube links
-        if (isYouTubeUrl(cleanUrl) && clientIndex == 0) {
-            val npStream = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly, useCache)
+        // Fast pure-Java NewPipe extraction for YouTube & SoundCloud links
+        val isSc = NewPipeEngine.isSoundCloudUrl(cleanUrl)
+        if ((isYouTubeUrl(cleanUrl) || isSc) && clientIndex == 0) {
+            val npStream = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache)
             if (npStream.isSuccess) return@withContext npStream
         }
 

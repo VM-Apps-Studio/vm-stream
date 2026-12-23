@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
@@ -102,6 +103,8 @@ fun PlayerScreen(
     onStartDownload: (DownloadOption) -> Unit,
     onClearDownloadStatus: () -> Unit,
     onPlayRelated: (String) -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenChannel: (String, String) -> Unit,
     contentPadding: PaddingValues
 ) {
     val activity = LocalContext.current.findActivity()
@@ -198,6 +201,39 @@ fun PlayerScreen(
             }
             return@Column
         }
+
+        // Compact YouTube-style top search bar (keeps current video playing in Mini-Player)
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onOpenSearch),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = stringResource(R.string.tab_search),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.search_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
 
         // Video / Audio Stage
         Surface(
@@ -307,13 +343,24 @@ fun PlayerScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val canOpenChannel = stream.uploaderUrl.isNotBlank()
                 Text(
-                    text = stream.uploader,
+                    text = if (canOpenChannel) "${stream.uploader} ›" else stream.uploader,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (canOpenChannel) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (canOpenChannel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (canOpenChannel) {
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onOpenChannel(stream.uploaderUrl, stream.uploader) }
+                                    .padding(vertical = 2.dp)
+                            } else Modifier
+                        )
                 )
                 Surface(
                     shape = RoundedCornerShape(8.dp),

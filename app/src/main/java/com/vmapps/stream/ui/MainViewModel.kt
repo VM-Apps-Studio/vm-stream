@@ -7,10 +7,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
+import com.vmapps.stream.data.ChannelProfile
 import com.vmapps.stream.data.DownloadOption
 import com.vmapps.stream.data.HistoryStore
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.SavedStreamItem
+import com.vmapps.stream.data.SearchPlatform
 import com.vmapps.stream.data.SettingsPrefs
 import com.vmapps.stream.data.StreamMode
 import com.vmapps.stream.data.StreamQuality
@@ -18,6 +20,7 @@ import com.vmapps.stream.data.StreamSearchResult
 import com.vmapps.stream.data.StreamSettings
 import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.engine.JsEngineCheck
+import com.vmapps.stream.engine.NewPipeEngine
 import com.vmapps.stream.engine.StreamExtractor
 import com.vmapps.stream.service.PlaybackHolder
 import com.vmapps.stream.service.PlaybackService
@@ -37,6 +40,7 @@ import kotlinx.coroutines.launch
 data class StreamUiState(
     val selectedTab: Int = 0,
     val query: String = "",
+    val searchPlatform: SearchPlatform = SearchPlatform.YOUTUBE,
     val results: List<StreamSearchResult> = emptyList(),
     val isSearching: Boolean = false,
     val isExtracting: Boolean = false,
@@ -61,7 +65,10 @@ data class StreamUiState(
     val updateProgress: Int? = null,
     val updateDownloadedBytes: Long = 0L,
     val updateTotalBytes: Long = -1L,
-    val updateMessage: String? = null
+    val updateMessage: String? = null,
+    val activeChannel: ChannelProfile? = null,
+    val isLoadingChannel: Boolean = false,
+    val channelError: String? = null
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -150,6 +157,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun selectSearchPlatform(platform: SearchPlatform) {
+        if (_uiState.value.searchPlatform == platform) return
+        _uiState.value = _uiState.value.copy(searchPlatform = platform, results = emptyList(), errorMessage = null)
+        val q = _uiState.value.query.trim()
+        if (q.isNotBlank() && !UrlHelper.isLikelyUrl(q)) {
+            searchYouTube(q)
+        }
+    }
+
     fun searchYouTube(query: String) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
@@ -159,7 +175,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 hasSearched = true,
                 errorMessage = null
             )
-            StreamExtractor.searchYouTube(ctx, query)
+            StreamExtractor.searchByPlatform(ctx, query, _uiState.value.searchPlatform)
                 .onSuccess { list ->
                     _uiState.value = _uiState.value.copy(results = list, isSearching = false)
                 }
@@ -203,9 +219,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             isAudioOnly = resolved.isAudioOnly
                         )
                     )
+                    val detectedPlatform = when (resolved.sourceHost) {
+                        "SoundCloud" -> SearchPlatform.SOUNDCLOUD
+                        "YouTube" -> SearchPlatform.YOUTUBE
+                        else -> _uiState.value.searchPlatform
+                    }
                     _uiState.value = _uiState.value.copy(
                         isExtracting = false,
-                        selectedTab = 1
+                        selectedTab = 1,
+                        searchPlatform = detectedPlatform
                     )
                 }
                 .onFailure { err ->
@@ -335,6 +357,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearDownloadStatus() {
         _uiState.value = _uiState.value.copy(downloadStatus = null, downloadProgress = 0, downloadErrorDetail = null)
+    }
+
+
+    fun openChannel(channelUrl: String, fallbackName: String = "") {
+        if (channelUrl.isBlank()) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(
+                activeChannel = ChannelProfile(url = channelUrl, name = fallbackName.ifBlank { "Channel" }),
+                isLoadingChannel = true,
+                channelError = null
+            )
+            NewPipeEngine.loadChannel(channelUrl)
+                .onSuccess { profile ->
+                    _uiState.value = _uiState.value.copy(
+                        activeChannel = profile,
+                        isLoadingChannel = false,
+                        channelError = null
+                    )
+                }
+                .onFailure { err ->
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingChannel = false,
+                        channelError = err.message ?: "FAILED"
+                    )
+                }
+        }
+    }
+
+    fun closeChannel() {
+        _uiState.value = _uiState.value.copy(
+            activeChannel = null,
+            isLoadingChannel = false,
+            channelError = null
+        )
     }
 
     fun stopPlayback() {

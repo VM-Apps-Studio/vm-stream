@@ -107,4 +107,9 @@
     <string name="related_videos">Related videos</string>
     <string name="views_label">%1$s views</string>
     <string name="update_downloading_pct">Downloading… %1$d%%</string>
+    <string name="channel_videos">Channel videos</string>
+    <string name="subscribers_label">%1$s subscribers</string>
+    <string name="channel_load_failed">Could not load channel</string>
+    <string name="no_channel_videos">No videos found on this channel</string>
+    <string name="direct_link_badge">Direct link · yt-dlp</string>
 </resources>

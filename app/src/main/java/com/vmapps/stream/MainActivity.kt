@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,11 +43,13 @@ import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.MainViewModel
 import com.vmapps.stream.ui.components.MiniPlayerBar
 import com.vmapps.stream.ui.components.VmFloatingBottomBar
+import com.vmapps.stream.ui.screens.ChannelOverlay
 import com.vmapps.stream.ui.screens.HomeSearchScreen
 import com.vmapps.stream.ui.screens.PlayerScreen
 import com.vmapps.stream.ui.screens.SettingsScreen
 import com.vmapps.stream.ui.theme.VmStreamTheme
 import com.vmapps.stream.update.AppUpdateChecker
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
@@ -104,7 +107,17 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        val showMini = !inFullscreen && currentStream != null && uiState.selectedTab == 0
+                        val showMini = !inFullscreen && currentStream != null && uiState.selectedTab != 1
+                        var miniProgress by remember { mutableFloatStateOf(0f) }
+                        LaunchedEffect(showMini, activePlayer, isPlaying) {
+                            while (showMini && activePlayer != null) {
+                                val p = activePlayer
+                                val dur = p?.duration ?: 0L
+                                val pos = p?.currentPosition ?: 0L
+                                miniProgress = if (dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
+                                delay(500L)
+                            }
+                        }
                         val bottomInset = if (showMini) 142.dp else 82.dp
                         val contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset)
 
@@ -122,6 +135,7 @@ class MainActivity : ComponentActivity() {
                                     onPlayAudio = { url -> viewModel.playUrl(url, forceAudioOnly = true) },
                                     history = history,
                                     favorites = favorites,
+                                    onSelectPlatform = viewModel::selectSearchPlatform,
                                     onClearHistory = viewModel::clearHistory,
                                     onClipboardError = {
                                         Toast.makeText(
@@ -154,6 +168,8 @@ class MainActivity : ComponentActivity() {
                                     onStartDownload = { opt -> currentStream?.let { s -> viewModel.startDownload(s, opt) } },
                                     onClearDownloadStatus = viewModel::clearDownloadStatus,
                                     onPlayRelated = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
+                                    onOpenSearch = { viewModel.selectTab(0) },
+                                    onOpenChannel = { url, name -> viewModel.openChannel(url, name) },
                                     contentPadding = contentPadding
                                 )
                                 else -> SettingsScreen(
@@ -172,13 +188,27 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
-                            Column(
+                            uiState.activeChannel?.let { channel ->
+                                ChannelOverlay(
+                                    channel = channel,
+                                    isLoading = uiState.isLoadingChannel,
+                                    error = uiState.channelError,
+                                    onBack = viewModel::closeChannel,
+                                    onPlayVideo = { url ->
+                                        viewModel.closeChannel()
+                                        viewModel.playUrl(url, forceAudioOnly = false)
+                                    }
+                                )
+                            }
+
+                            if (uiState.activeChannel == null) Column(
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             ) {
                                 if (showMini && currentStream != null) {
                                     MiniPlayerBar(
                                         stream = currentStream!!,
                                         isPlaying = isPlaying,
+                                        progressFraction = miniProgress,
                                         onTogglePlay = viewModel::togglePlayPause,
                                         onOpen = { viewModel.selectTab(1) },
                                         onStop = viewModel::stopPlayback

@@ -30,6 +30,11 @@ enum class DownloadOption(
     AUDIO_128("128 kbps", true, audioBitrateK = 128)
 }
 
+enum class SearchPlatform(val label: String) {
+    YOUTUBE("YouTube"),
+    SOUNDCLOUD("SoundCloud")
+}
+
 enum class StreamMode {
     VIDEO,
     AUDIO
@@ -66,7 +71,17 @@ data class ResolvedStream(
     val uploadDate: String = "",
     val thumbnailUrl: String = "",
     val relatedItems: List<StreamSearchResult> = emptyList(),
-    val engineName: String = "yt-dlp"
+    val engineName: String = "yt-dlp",
+    val uploaderUrl: String = ""
+)
+
+data class ChannelProfile(
+    val url: String,
+    val name: String,
+    val description: String = "",
+    val subscriberCount: Long = -1L,
+    val avatarUrl: String = "",
+    val videos: List<StreamSearchResult> = emptyList()
 )
 
 object UrlHelper {

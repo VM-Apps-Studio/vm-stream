@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vmapps.stream.R
 import com.vmapps.stream.data.SavedStreamItem
+import com.vmapps.stream.data.SearchPlatform
 import com.vmapps.stream.data.StreamSearchResult
 import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.StreamUiState
@@ -73,6 +74,7 @@ fun HomeSearchScreen(
     onPlayAudio: (String) -> Unit,
     history: List<SavedStreamItem>,
     favorites: List<SavedStreamItem>,
+    onSelectPlatform: (SearchPlatform) -> Unit,
     onClearHistory: () -> Unit,
     onClipboardError: () -> Unit,
     contentPadding: PaddingValues
@@ -156,6 +158,56 @@ fun HomeSearchScreen(
                         unfocusedIndicatorColor = Color.Transparent
                     )
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (isUrlInput) {
+            val host = UrlHelper.hostLabel(state.query.trim())
+            val directNote = if (host == "YouTube" || host == "SoundCloud") "NewPipe" else stringResource(R.string.direct_link_badge)
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Text(
+                    text = "$host · $directNote",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SearchPlatform.entries.forEach { platform ->
+                    val selected = state.searchPlatform == platform
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onSelectPlatform(platform) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = platform.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
         }
 

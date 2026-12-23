@@ -107,4 +107,9 @@
     <string name="related_videos">संबंधित वीडियो</string>
     <string name="views_label">%1$s व्यूज</string>
     <string name="update_downloading_pct">डाउनलोड हो रहा है… %1$d%%</string>
+    <string name="channel_videos">चैनल वीडियो</string>
+    <string name="subscribers_label">%1$s सब्सक्राइबर</string>
+    <string name="channel_load_failed">चैनल लोड नहीं हो सका</string>
+    <string name="no_channel_videos">इस चैनल पर कोई वीडियो नहीं मिला</string>
+    <string name="direct_link_badge">सीधा लिंक · yt-dlp</string>
 </resources>

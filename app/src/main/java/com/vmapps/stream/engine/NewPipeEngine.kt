@@ -1,5 +1,6 @@
 package com.vmapps.stream.engine
 
+import com.vmapps.stream.data.ChannelProfile
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.StreamSearchResult
@@ -10,6 +11,8 @@ import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -34,6 +37,8 @@ object NewPipeEngine {
             initialized = true
         }
     }
+
+    fun isSoundCloudUrl(url: String): Boolean = "soundcloud.com" in url.lowercase()
 
     fun clearCachedStream(url: String) {
         synchronized(streamCache) {
@@ -66,7 +71,41 @@ object NewPipeEngine {
                         uploader = item.uploaderName.orEmpty().ifBlank { "YouTube" },
                         durationSec = item.duration.coerceAtLeast(0L),
                         url = item.url,
-                        sourceHost = "YouTube",
+                        sourceHost = host,
+                        thumbnailUrl = thumb,
+                        viewCount = item.viewCount
+                    )
+                }
+        }
+    }
+
+
+    suspend fun searchSoundCloud(
+        query: String,
+        limit: Int = 20
+    ): Result<List<StreamSearchResult>> = withContext(Dispatchers.IO) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isBlank()) return@withContext Result.success(emptyList())
+        runCatching {
+            ensureInitialized()
+            val sc = ServiceList.SoundCloud
+            val qh = sc.searchQHFactory.fromQuery(cleanQuery)
+            val info = SearchInfo.getInfo(sc, qh)
+            info.relatedItems
+                .filterIsInstance<StreamInfoItem>()
+                .take(limit)
+                .map { item ->
+                    val thumb = item.thumbnails
+                        .maxByOrNull { it.width * it.height }
+                        ?.url
+                        .orEmpty()
+                    StreamSearchResult(
+                        id = item.url,
+                        title = item.name.orEmpty(),
+                        uploader = item.uploaderName.orEmpty().ifBlank { "SoundCloud" },
+                        durationSec = item.duration.coerceAtLeast(0L),
+                        url = item.url,
+                        sourceHost = "SoundCloud",
                         thumbnailUrl = thumb,
                         viewCount = item.viewCount
                     )
@@ -87,7 +126,10 @@ object NewPipeEngine {
                 synchronized(streamCache) { streamCache[cleanUrl] }
             } else {
                 null
-            } ?: StreamInfo.getInfo(ServiceList.YouTube, cleanUrl).also { fetched ->
+            } ?: run {
+                val svc = if (isSoundCloudUrl(cleanUrl)) ServiceList.SoundCloud else ServiceList.YouTube
+                StreamInfo.getInfo(svc, cleanUrl)
+            }.also { fetched ->
                 synchronized(streamCache) {
                     streamCache[cleanUrl] = fetched
                 }
@@ -103,7 +145,8 @@ object NewPipeEngine {
         audioOnly: Boolean
     ): ResolvedStream {
         val title = info.name.orEmpty().ifBlank { UrlHelper.hostLabel(sourceUrl) }
-        val uploader = info.uploaderName.orEmpty().ifBlank { "YouTube" }
+        val host = UrlHelper.hostLabel(sourceUrl)
+        val uploader = info.uploaderName.orEmpty().ifBlank { host }
         val duration = info.duration.coerceAtLeast(0L)
         val description = runCatching { info.description?.content.orEmpty() }.getOrDefault("")
         val uploadDate = info.textualUploadDate.orEmpty()
@@ -119,7 +162,7 @@ object NewPipeEngine {
                     uploader = item.uploaderName.orEmpty().ifBlank { "YouTube" },
                     durationSec = item.duration.coerceAtLeast(0L),
                     url = item.url,
-                    sourceHost = "YouTube",
+                    sourceHost = host,
                     thumbnailUrl = rThumb,
                     viewCount = item.viewCount
                 )
@@ -141,13 +184,14 @@ object NewPipeEngine {
                 isMerged = false,
                 isAudioOnly = true,
                 qualityLabel = if (bestAudio != null && bestAudio.averageBitrate > 0) "${bestAudio.averageBitrate} kbps" else "Audio",
-                sourceHost = "YouTube",
+                sourceHost = host,
                 description = description,
                 viewCount = info.viewCount,
                 uploadDate = uploadDate,
                 thumbnailUrl = thumb,
                 relatedItems = related,
-                engineName = "NewPipe"
+                engineName = "NewPipe",
+                uploaderUrl = info.uploaderUrl.orEmpty()
             )
         }
 
@@ -175,13 +219,14 @@ object NewPipeEngine {
                 isMerged = true,
                 isAudioOnly = false,
                 qualityLabel = qLabel,
-                sourceHost = "YouTube",
+                sourceHost = host,
                 description = description,
                 viewCount = info.viewCount,
                 uploadDate = uploadDate,
                 thumbnailUrl = thumb,
                 relatedItems = related,
-                engineName = "NewPipe"
+                engineName = "NewPipe",
+                uploaderUrl = info.uploaderUrl.orEmpty()
             )
         }
 
@@ -197,17 +242,68 @@ object NewPipeEngine {
                 isMerged = false,
                 isAudioOnly = false,
                 qualityLabel = qLabel,
-                sourceHost = "YouTube",
+                sourceHost = host,
                 description = description,
                 viewCount = info.viewCount,
                 uploadDate = uploadDate,
                 thumbnailUrl = thumb,
                 relatedItems = related,
-                engineName = "NewPipe"
+                engineName = "NewPipe",
+                uploaderUrl = info.uploaderUrl.orEmpty()
             )
         }
 
         error("No playable YouTube stream found")
+    }
+
+
+    suspend fun loadChannel(
+        channelUrl: String,
+        limit: Int = 25
+    ): Result<ChannelProfile> = withContext(Dispatchers.IO) {
+        val cleanUrl = channelUrl.trim()
+        runCatching {
+            ensureInitialized()
+            val yt = ServiceList.YouTube
+            val info = ChannelInfo.getInfo(yt, cleanUrl)
+            val avatar = info.avatars.maxByOrNull { it.width * it.height }?.url.orEmpty()
+            val videosTab = info.tabs.firstOrNull { tab ->
+                tab.contentFilters.any { it.equals("videos", ignoreCase = true) }
+            } ?: info.tabs.firstOrNull()
+
+            val videos = if (videosTab != null) {
+                runCatching {
+                    val tabInfo = ChannelTabInfo.getInfo(yt, videosTab)
+                    tabInfo.relatedItems
+                        .filterIsInstance<StreamInfoItem>()
+                        .take(limit)
+                        .map { item ->
+                            val rThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
+                            StreamSearchResult(
+                                id = item.url.substringAfter("v=", item.url).substringBefore("&"),
+                                title = item.name.orEmpty(),
+                                uploader = info.name.orEmpty().ifBlank { item.uploaderName.orEmpty() },
+                                durationSec = item.duration.coerceAtLeast(0L),
+                                url = item.url,
+                                sourceHost = host,
+                                thumbnailUrl = rThumb,
+                                viewCount = item.viewCount
+                            )
+                        }
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+
+            ChannelProfile(
+                url = cleanUrl,
+                name = info.name.orEmpty().ifBlank { "YouTube" },
+                description = info.description.orEmpty(),
+                subscriberCount = info.subscriberCount,
+                avatarUrl = avatar,
+                videos = videos
+            )
+        }
     }
 
     private fun parseHeight(resolution: String?): Int {
