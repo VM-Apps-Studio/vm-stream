@@ -112,4 +112,8 @@
     <string name="channel_load_failed">Could not load channel</string>
     <string name="no_channel_videos">No videos found on this channel</string>
     <string name="direct_link_badge">Direct link · yt-dlp</string>
+    <string name="action_copy">Copy</string>
+    <string name="description_copied">Description copied</string>
+    <string name="channel_sort_latest">Latest</string>
+    <string name="channel_sort_popular">Popular</string>
 </resources>

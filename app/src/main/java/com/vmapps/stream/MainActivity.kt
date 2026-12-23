@@ -5,7 +5,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
+import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -72,6 +74,7 @@ class MainActivity : ComponentActivity() {
             val isPlaying by viewModel.isPlaying.collectAsState()
             val isBuffering by viewModel.isBuffering.collectAsState()
             var isManualFullscreen by remember { mutableStateOf(false) }
+            var forceExitLandscape by remember { mutableStateOf(false) }
             val activePlayer by viewModel.activePlayer.collectAsState()
             val playbackError by viewModel.playbackError.collectAsState()
             val history by viewModel.history.collectAsState()
@@ -93,8 +96,14 @@ class MainActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.background
                     ) {
                         val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                        LaunchedEffect(isLandscape) {
+                            if (!isLandscape && forceExitLandscape) {
+                                forceExitLandscape = false
+                                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                            }
+                        }
                         val isVideoActive = uiState.selectedTab == 1 && currentStream != null && !currentStream!!.isAudioOnly
-                        val inFullscreen = (isLandscape || isManualFullscreen) && isVideoActive
+                        val inFullscreen = ((isLandscape && !forceExitLandscape) || isManualFullscreen) && isVideoActive
 
                         LaunchedEffect(inFullscreen) {
                             val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -107,7 +116,16 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        val showMini = !inFullscreen && currentStream != null && uiState.selectedTab != 1
+                        val keepScreenOn = isPlaying && currentStream != null && !currentStream!!.isAudioOnly
+                        LaunchedEffect(keepScreenOn) {
+                            if (keepScreenOn) {
+                                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            } else {
+                                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            }
+                        }
+
+                        val showMini = !inFullscreen && currentStream != null && (uiState.selectedTab != 1 || uiState.activeChannel != null)
                         var miniProgress by remember { mutableFloatStateOf(0f) }
                         LaunchedEffect(showMini, activePlayer, isPlaying) {
                             while (showMini && activePlayer != null) {
@@ -154,7 +172,16 @@ class MainActivity : ComponentActivity() {
                                     isBuffering = isBuffering,
                                     playbackError = playbackError,
                                     inFullscreen = inFullscreen,
-                                    onFullscreenChanged = { fs -> isManualFullscreen = fs },
+                                    onFullscreenChanged = { fs ->
+                                        isManualFullscreen = fs
+                                        if (fs) {
+                                            forceExitLandscape = false
+                                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        } else {
+                                            forceExitLandscape = true
+                                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                        }
+                                    },
                                     onTogglePlay = viewModel::togglePlayPause,
                                     onSeekBy = viewModel::seekBy,
                                     onStop = viewModel::stopPlayback,
@@ -193,6 +220,7 @@ class MainActivity : ComponentActivity() {
                                     channel = channel,
                                     isLoading = uiState.isLoadingChannel,
                                     error = uiState.channelError,
+                                    bottomInset = if (showMini) 84.dp else 16.dp,
                                     onBack = viewModel::closeChannel,
                                     onPlayVideo = { url ->
                                         viewModel.closeChannel()
@@ -201,7 +229,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
-                            if (uiState.activeChannel == null) Column(
+                            Column(
                                 modifier = Modifier.align(Alignment.BottomCenter)
                             ) {
                                 if (showMini && currentStream != null) {
@@ -210,12 +238,15 @@ class MainActivity : ComponentActivity() {
                                         isPlaying = isPlaying,
                                         progressFraction = miniProgress,
                                         onTogglePlay = viewModel::togglePlayPause,
-                                        onOpen = { viewModel.selectTab(1) },
+                                        onOpen = {
+                                            viewModel.closeChannel()
+                                            viewModel.selectTab(1)
+                                        },
                                         onStop = viewModel::stopPlayback
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                 }
-                                if (!inFullscreen) {
+                                if (!inFullscreen && uiState.activeChannel == null) {
                                     VmFloatingBottomBar(
                                         selectedTab = uiState.selectedTab,
                                         onSelectTab = viewModel::selectTab

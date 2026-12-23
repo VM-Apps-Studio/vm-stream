@@ -29,7 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vmapps.stream.R
 import com.vmapps.stream.data.ChannelProfile
@@ -50,10 +51,18 @@ fun ChannelOverlay(
     channel: ChannelProfile,
     isLoading: Boolean,
     error: String?,
+    bottomInset: Dp = 16.dp,
     onBack: () -> Unit,
     onPlayVideo: (String) -> Unit
 ) {
-    var descExpanded by remember(channel.url) { mutableStateOf(false) }
+    var sortTab by remember(channel.url) { mutableIntStateOf(0) } // 0 = Latest, 1 = Popular
+    val displayedVideos = remember(channel.videos, sortTab) {
+        if (sortTab == 1) {
+            channel.videos.sortedByDescending { it.viewCount }
+        } else {
+            channel.videos
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -118,6 +127,45 @@ fun ChannelOverlay(
                 }
             }
 
+            // Latest | Popular switcher
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    0 to R.string.channel_sort_latest,
+                    1 to R.string.channel_sort_popular
+                ).forEach { (tabIdx, labelRes) ->
+                    val selected = sortTab == tabIdx
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { sortTab = tabIdx },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(labelRes),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
             if (isLoading) {
                 Box(
                     modifier = Modifier
@@ -127,7 +175,7 @@ fun ChannelOverlay(
                 ) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
-            } else if (error != null && channel.videos.isEmpty()) {
+            } else if (error != null && displayedVideos.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -149,52 +197,7 @@ fun ChannelOverlay(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (channel.description.isNotBlank()) {
-                        item {
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { descExpanded = !descExpanded },
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(
-                                        text = stringResource(R.string.description_label),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = channel.description.trim(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = if (descExpanded) 30 else 3,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = stringResource(if (descExpanded) R.string.show_less else R.string.show_more),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        Text(
-                            text = stringResource(R.string.channel_videos),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-
-                    if (channel.videos.isEmpty()) {
+                    if (displayedVideos.isEmpty()) {
                         item {
                             Text(
                                 text = stringResource(R.string.no_channel_videos),
@@ -204,13 +207,13 @@ fun ChannelOverlay(
                             )
                         }
                     } else {
-                        items(channel.videos, key = { it.url }) { item ->
+                        items(displayedVideos, key = { it.url }) { item ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable { onPlayVideo(item.url) },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 Row(
@@ -222,7 +225,7 @@ fun ChannelOverlay(
                                         modifier = Modifier
                                             .width(124.dp)
                                             .aspectRatio(16f / 9f)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(8.dp))
                                             .background(Color.Black)
                                     ) {
                                         ThumbnailImage(
@@ -272,7 +275,7 @@ fun ChannelOverlay(
                         }
                     }
 
-                    item { Spacer(modifier = Modifier.height(24.dp)) }
+                    item { Spacer(modifier = Modifier.height(bottomInset + 12.dp)) }
                 }
             }
         }

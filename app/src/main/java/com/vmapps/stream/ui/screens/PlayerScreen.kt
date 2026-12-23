@@ -26,7 +26,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.widget.Toast
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Download
@@ -143,7 +148,6 @@ fun PlayerScreen(
                 onClick = {
                     isLandscapeFullscreen = false
                     onFullscreenChanged(false)
-                    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -240,7 +244,7 @@ fun PlayerScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f),
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(10.dp),
             color = Color.Black
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -367,8 +371,8 @@ fun PlayerScreen(
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     val badgeText = when {
-                        stream.isAudioOnly -> "${stream.engineName} · ${stringResource(R.string.audio_stream_badge)}"
-                        else -> "${stream.engineName} · ${stream.qualityLabel}"
+                        stream.isAudioOnly -> stringResource(R.string.audio_stream_badge)
+                        else -> stream.qualityLabel
                     }
                     Text(
                         text = badgeText,
@@ -475,7 +479,6 @@ fun PlayerScreen(
                         onClick = {
                             isLandscapeFullscreen = true
                             onFullscreenChanged(true)
-                            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                         }
                     ) {
                         Icon(
@@ -701,35 +704,65 @@ fun PlayerScreen(
             }
 
             if (stream.description.isNotBlank()) {
+                val clipboard = LocalClipboardManager.current
+                val ctx = LocalContext.current
+                val copiedMsg = stringResource(R.string.description_copied)
                 Spacer(modifier = Modifier.height(14.dp))
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { descriptionExpanded = !descriptionExpanded },
+                        .clip(RoundedCornerShape(14.dp)),
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text(
-                            text = stringResource(R.string.description_label),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stream.description.trim(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = if (descriptionExpanded) 40 else 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.description_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            TextButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(stream.description.trim()))
+                                    Toast.makeText(ctx, copiedMsg, Toast.LENGTH_SHORT).show()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = stringResource(R.string.action_copy),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.action_copy),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        }
+                        SelectionContainer {
+                            Text(
+                                text = stream.description.trim(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = if (descriptionExpanded) 80 else 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = stringResource(if (descriptionExpanded) R.string.show_less else R.string.show_more),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable { descriptionExpanded = !descriptionExpanded }
+                                .padding(vertical = 2.dp)
                         )
                     }
                 }

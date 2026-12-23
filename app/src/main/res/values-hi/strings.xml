@@ -112,4 +112,8 @@
     <string name="channel_load_failed">चैनल लोड नहीं हो सका</string>
     <string name="no_channel_videos">इस चैनल पर कोई वीडियो नहीं मिला</string>
     <string name="direct_link_badge">सीधा लिंक · yt-dlp</string>
+    <string name="action_copy">कॉपी</string>
+    <string name="description_copied">विवरण कॉपी हो गया</string>
+    <string name="channel_sort_latest">लेटेस्ट</string>
+    <string name="channel_sort_popular">पॉपुलर</string>
 </resources>
