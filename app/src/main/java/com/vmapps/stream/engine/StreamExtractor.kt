@@ -239,6 +239,7 @@ object StreamExtractor {
         url: String,
         titleHint: String,
         option: DownloadOption,
+        customTreeUri: String = "",
         onProgress: (DownloadProgressUpdate) -> Unit
     ): Result<SavedDownload> = withContext(Dispatchers.IO) {
         val cleanUrl = url.trim()
@@ -249,6 +250,7 @@ object StreamExtractor {
                 sourceUrl = cleanUrl,
                 titleHint = titleHint,
                 option = option,
+                customTreeUri = customTreeUri,
                 onProgress = onProgress
             )
             if (npRes.isSuccess) return@withContext npRes
@@ -259,7 +261,7 @@ object StreamExtractor {
         }
 
         // Fallback to yt-dlp for Instagram / Facebook / X / Reddit / other direct links
-        val ytRes = downloadMedia(context, cleanUrl, option) { pct ->
+        val ytRes = downloadMedia(context, cleanUrl, option, customTreeUri) { pct ->
             onProgress(
                 DownloadProgressUpdate(
                     percent = pct,
@@ -276,6 +278,7 @@ object StreamExtractor {
         context: Context,
         url: String,
         option: DownloadOption,
+        customTreeUri: String = "",
         onProgress: (Int) -> Unit
     ): Result<SavedDownload> = withContext(Dispatchers.IO) {
         ensureInitialized(context).getOrElse { return@withContext Result.failure(it) }
@@ -324,7 +327,7 @@ object StreamExtractor {
                     ?.filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
                     ?.maxByOrNull { it.lastModified() }
                     ?: error("Downloaded file not found")
-                DirectDownloader.saveToPublicDownloads(appCtx, outputFile, if (option.isAudio) "audio/mpeg" else "video/mp4", option.label)
+                DirectDownloader.saveToPublicDownloads(appCtx, outputFile, if (option.isAudio) "audio/mpeg" else "video/mp4", option.label, customTreeUri)
             }
             if (attempt.isSuccess) {
                 runCatching { tempDir.deleteRecursively() }

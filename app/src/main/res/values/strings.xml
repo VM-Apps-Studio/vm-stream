@@ -148,4 +148,8 @@
     <string name="clipboard_timer_15m">15m</string>
     <string name="resumed_from_format">Resumed from %1$s</string>
     <string name="action_start_over">Start over</string>
+    <string name="download_folder_label">Save location</string>
+    <string name="download_folder_default">Downloads/VM Stream</string>
+    <string name="action_change_folder">Change folder</string>
+    <string name="action_reset_default">Reset default</string>
 </resources>

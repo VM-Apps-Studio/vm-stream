@@ -227,6 +227,8 @@ class MainActivity : ComponentActivity() {
                                     onToggleBackgroundAudio = viewModel::setBackgroundAudio,
                                     onToggleAudioOnlyDefault = viewModel::setAudioOnlyDefault,
                                     onSelectClipboardExpiry = viewModel::setClipboardExpiryMinutes,
+                                    onSetCustomDownloadFolder = viewModel::setCustomDownloadFolder,
+                                    onResetDownloadFolder = viewModel::resetDownloadFolder,
                                     onUpdateYtDlp = viewModel::updateYtDlp,
                                     onCheckAppUpdate = viewModel::checkForAppUpdate,
                                     onDownloadInstallUpdate = viewModel::downloadOrInstallUpdate,

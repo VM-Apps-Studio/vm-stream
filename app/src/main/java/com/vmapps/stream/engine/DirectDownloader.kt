@@ -10,6 +10,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.vmapps.stream.data.DownloadOption
@@ -53,6 +54,7 @@ object DirectDownloader {
         sourceUrl: String,
         titleHint: String,
         option: DownloadOption,
+        customTreeUri: String = "",
         onProgress: (DownloadProgressUpdate) -> Unit
     ): Result<SavedDownload> = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
@@ -74,7 +76,7 @@ object DirectDownloader {
                 if (!outFile.exists() || outFile.length() == 0L) {
                     error("Audio download produced empty file")
                 }
-                val saved = saveToPublicDownloads(appCtx, outFile, mime, target.qualityTag)
+                val saved = saveToPublicDownloads(appCtx, outFile, mime, target.qualityTag, customTreeUri)
                 onProgress(
                     DownloadProgressUpdate(100, saved.sizeBytes, saved.sizeBytes, 0L, DownloadStage.DONE)
                 )
@@ -91,7 +93,7 @@ object DirectDownloader {
                 if (!outFile.exists() || outFile.length() == 0L) {
                     error("Video download produced empty file")
                 }
-                val saved = saveToPublicDownloads(appCtx, outFile, "video/mp4", target.qualityTag)
+                val saved = saveToPublicDownloads(appCtx, outFile, "video/mp4", target.qualityTag, customTreeUri)
                 onProgress(
                     DownloadProgressUpdate(100, saved.sizeBytes, saved.sizeBytes, 0L, DownloadStage.DONE)
                 )
@@ -147,14 +149,14 @@ object DirectDownloader {
                         val pct = if (total > 0) ((done * 100L) / total).toInt().coerceIn(0, 99) else 50
                         onProgress(DownloadProgressUpdate(pct, done, total, speed, DownloadStage.DOWNLOADING))
                     }
-                    val saved = saveToPublicDownloads(appCtx, fbFile, "video/mp4", "MP4")
+                    val saved = saveToPublicDownloads(appCtx, fbFile, "video/mp4", "MP4", customTreeUri)
                     onProgress(DownloadProgressUpdate(100, saved.sizeBytes, saved.sizeBytes, 0L, DownloadStage.DONE))
                     return@withContext Result.success(saved)
                 }
                 error(muxResult.exceptionOrNull()?.message ?: "Failed to merge video and audio")
             }
 
-            val saved = saveToPublicDownloads(appCtx, mergedFile, "video/mp4", target.qualityTag)
+            val saved = saveToPublicDownloads(appCtx, mergedFile, "video/mp4", target.qualityTag, customTreeUri)
             onProgress(
                 DownloadProgressUpdate(100, saved.sizeBytes, saved.sizeBytes, 0L, DownloadStage.DONE)
             )
@@ -374,9 +376,34 @@ object DirectDownloader {
         context: Context,
         source: File,
         mimeType: String,
-        qualityTag: String = ""
+        qualityTag: String = "",
+        customTreeUri: String = ""
     ): SavedDownload {
         val sizeBytes = source.length()
+        if (customTreeUri.isNotBlank()) {
+            val savedCustom = runCatching {
+                val treeUri = Uri.parse(customTreeUri)
+                val parentDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+                val createdUri = DocumentsContract.createDocument(
+                    context.contentResolver,
+                    parentDocUri,
+                    mimeType,
+                    source.name
+                ) ?: error("Unable to create file in selected folder")
+                context.contentResolver.openOutputStream(createdUri)?.use { out ->
+                    source.inputStream().use { input -> input.copyTo(out) }
+                } ?: error("Unable to write to selected folder")
+                SavedDownload(
+                    uriString = createdUri.toString(),
+                    fileName = source.name,
+                    mimeType = mimeType,
+                    sizeBytes = sizeBytes,
+                    qualityTag = qualityTag
+                )
+            }.getOrNull()
+            if (savedCustom != null) return savedCustom
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, source.name)

@@ -60,6 +60,7 @@ data class StreamUiState(
     val showHistory: Boolean = false,
     val detectedClipboardUrl: String? = null,
     val detectedClipboardHost: String = "",
+    val focusSearchTick: Int = 0,
     val resumeToastText: String? = null,
     val downloadToastText: String? = null,
     val downloadToastIsDone: Boolean = false,
@@ -482,7 +483,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 context = ctx,
                 url = task.sourceUrl,
                 titleHint = task.title,
-                option = task.option
+                option = task.option,
+                customTreeUri = settings.value.customDownloadTreeUri
             ) { progress ->
                 updateTask(task.id) { cur ->
                     cur.copy(
@@ -689,18 +691,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         val now = System.currentTimeMillis()
         val maxAgeMs = expiryMin * 60_000L
-        val curUrl = _uiState.value.detectedClipboardUrl
-        if (curUrl != null && now - clipboardDetectedAtMs > maxAgeMs) {
-            _uiState.value = _uiState.value.copy(detectedClipboardUrl = null, detectedClipboardHost = "")
+        if (_uiState.value.query.isNotBlank() && clipboardDetectedAtMs > 0L && now - clipboardDetectedAtMs > maxAgeMs) {
+            if (_uiState.value.query == _uiState.value.detectedClipboardUrl) {
+                _uiState.value = _uiState.value.copy(query = "", detectedClipboardUrl = null, detectedClipboardHost = "")
+            }
         }
         val extracted = UrlHelper.extractFirstUrl(rawText) ?: return
         if (extracted == lastHandledClipboardUrl) return
         if (extracted == currentStream.value?.sourceUrl) return
+        if (_uiState.value.selectedTab != 0) return
+        lastHandledClipboardUrl = extracted
         clipboardDetectedAtMs = now
         _uiState.value = _uiState.value.copy(
+            query = extracted,
             detectedClipboardUrl = extracted,
-            detectedClipboardHost = UrlHelper.hostLabel(extracted)
+            detectedClipboardHost = UrlHelper.hostLabel(extracted),
+            focusSearchTick = _uiState.value.focusSearchTick + 1
         )
+    }
+
+    fun setCustomDownloadFolder(treeUri: String, label: String) {
+        viewModelScope.launch {
+            prefs.setCustomDownloadFolder(treeUri, label)
+        }
+    }
+
+    fun resetDownloadFolder() {
+        viewModelScope.launch {
+            prefs.setCustomDownloadFolder("", "")
+        }
     }
 
     fun dismissClipboardLink() {

@@ -148,4 +148,8 @@
     <string name="clipboard_timer_15m">15 मि</string>
     <string name="resumed_from_format">%1$s से फिर शुरू हुआ</string>
     <string name="action_start_over">शुरू से</string>
+    <string name="download_folder_label">सेव फ़ोल्डर</string>
+    <string name="download_folder_default">Downloads/VM Stream</string>
+    <string name="action_change_folder">फ़ोल्डर बदलें</string>
+    <string name="action_reset_default">डिफ़ॉल्ट रखें</string>
 </resources>

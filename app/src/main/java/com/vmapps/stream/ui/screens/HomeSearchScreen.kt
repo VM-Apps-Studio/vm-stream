@@ -22,6 +22,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Headphones
@@ -35,6 +37,8 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,8 +48,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +59,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +102,14 @@ fun HomeSearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val isUrlInput = UrlHelper.isLikelyUrl(state.query.trim())
     var libTab by remember { mutableIntStateOf(0) }
+    var platformMenuExpanded by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(state.focusSearchTick) {
+        if (state.focusSearchTick > 0) {
+            runCatching { searchFocusRequester.requestFocus() }
+            keyboard?.show()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -159,35 +175,88 @@ fun HomeSearchScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Borderless soft-filled search / paste bar
+        // Single sleek Omni Search Bar (Platform icon dropdown | Input | Paste/Clear)
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(start = 6.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Left platform selector icon + tiny dropdown arrow
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { platformMenuExpanded = true }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                isUrlInput -> Icons.Rounded.Link
+                                state.searchPlatform == SearchPlatform.SOUNDCLOUD -> Icons.Rounded.GraphicEq
+                                else -> Icons.Rounded.SmartDisplay
+                            },
+                            contentDescription = state.searchPlatform.label,
+                            tint = if (state.searchPlatform == SearchPlatform.SOUNDCLOUD && !isUrlInput) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.ArrowDropDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = platformMenuExpanded,
+                        onDismissRequest = { platformMenuExpanded = false }
+                    ) {
+                        SearchPlatform.entries.forEach { platform ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = platform.label,
+                                        fontWeight = if (state.searchPlatform == platform) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = if (platform == SearchPlatform.SOUNDCLOUD) Icons.Rounded.GraphicEq else Icons.Rounded.SmartDisplay,
+                                        contentDescription = null,
+                                        tint = if (state.searchPlatform == platform) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                onClick = {
+                                    platformMenuExpanded = false
+                                    onSelectPlatform(platform)
+                                }
+                            )
+                        }
+                    }
+                }
+
                 TextField(
                     value = state.query,
                     onValueChange = onQueryChange,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(searchFocusRequester),
                     placeholder = {
                         Text(
                             text = stringResource(R.string.search_hint),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (isUrlInput) Icons.Rounded.Link else Icons.Rounded.Search,
-                            contentDescription = stringResource(R.string.tab_search),
-                            tint = MaterialTheme.colorScheme.primary
                         )
                     },
                     trailingIcon = {
@@ -197,6 +266,27 @@ fun HomeSearchScreen(
                                     imageVector = Icons.Rounded.Clear,
                                     contentDescription = stringResource(R.string.action_clear),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = {
+                                    val clip = clipboard.getText()?.text.orEmpty()
+                                    val url = UrlHelper.extractFirstUrl(clip)
+                                    if (url != null) {
+                                        onQueryChange(url)
+                                        onPlayVideo(url)
+                                    } else if (clip.isNotBlank()) {
+                                        onQueryChange(clip.trim())
+                                    } else {
+                                        onClipboardError()
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentPaste,
+                                    contentDescription = stringResource(R.string.action_paste),
+                                    tint = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -219,9 +309,8 @@ fun HomeSearchScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
         if (isUrlInput) {
+            Spacer(modifier = Modifier.height(6.dp))
             val host = UrlHelper.hostLabel(state.query.trim())
             val directNote = if (host == "YouTube" || host == "SoundCloud") "NewPipe" else stringResource(R.string.direct_link_badge)
             Surface(
@@ -236,155 +325,9 @@ fun HomeSearchScreen(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                SearchPlatform.entries.forEach { platform ->
-                    val selected = state.searchPlatform == platform
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onSelectPlatform(platform) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        Box(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = platform.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
         }
 
-
-        val detectedUrl = state.detectedClipboardUrl
-        if (!detectedUrl.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Link,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.clipboard_link_found, state.detectedClipboardHost),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = detectedUrl,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(onClick = onPlayClipboardVideo, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = stringResource(R.string.mode_video),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    IconButton(onClick = onPlayClipboardAudio, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Headphones,
-                            contentDescription = stringResource(R.string.mode_audio),
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    IconButton(onClick = onDismissClipboard, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            FilledTonalButton(
-                onClick = {
-                    val clip = clipboard.getText()?.text.orEmpty()
-                    val url = UrlHelper.extractFirstUrl(clip)
-                    if (url != null) {
-                        onQueryChange(url)
-                        onPlayVideo(url)
-                    } else if (clip.isNotBlank()) {
-                        onQueryChange(clip.trim())
-                    } else {
-                        onClipboardError()
-                    }
-                },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentPaste,
-                    contentDescription = stringResource(R.string.action_paste),
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = stringResource(R.string.action_paste), maxLines = 1)
-            }
-
-            FilledTonalButton(
-                onClick = {
-                    keyboard?.hide()
-                    onSubmit(state.query)
-                },
-                enabled = state.query.isNotBlank() && !state.isSearching && !state.isExtracting,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = if (isUrlInput) Icons.Rounded.PlayArrow else Icons.Rounded.Search,
-                    contentDescription = stringResource(if (isUrlInput) R.string.action_play_link else R.string.action_go),
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(if (isUrlInput) R.string.action_play_link else R.string.action_go),
-                    maxLines = 1
-                )
-            }
-        }
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (state.isExtracting || state.isSearching) {
             Spacer(modifier = Modifier.height(20.dp))
