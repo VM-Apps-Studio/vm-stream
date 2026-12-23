@@ -42,7 +42,8 @@ data class StreamSearchResult(
     val durationSec: Long,
     val url: String,
     val sourceHost: String,
-    val thumbnailUrl: String = ""
+    val thumbnailUrl: String = "",
+    val viewCount: Long = -1L
 )
 
 data class ResolvedStream(
@@ -59,7 +60,13 @@ data class ResolvedStream(
     val videoHeaders: Map<String, String> = emptyMap(),
     val audioHeaders: Map<String, String> = emptyMap(),
     val sourceHost: String,
-    val clientIndex: Int = 0
+    val clientIndex: Int = 0,
+    val description: String = "",
+    val viewCount: Long = -1L,
+    val uploadDate: String = "",
+    val thumbnailUrl: String = "",
+    val relatedItems: List<StreamSearchResult> = emptyList(),
+    val engineName: String = "yt-dlp"
 )
 
 object UrlHelper {
@@ -93,6 +100,16 @@ object UrlHelper {
             "jiosaavn" in host || "saavn" in host -> "JioSaavn"
             host.isNotBlank() -> host.substringBefore('.').replaceFirstChar { it.uppercase() }
             else -> "Web"
+        }
+    }
+
+    fun formatViews(views: Long): String {
+        if (views < 0L) return ""
+        return when {
+            views >= 1_000_000_000L -> String.format("%.1fB", views / 1_000_000_000.0)
+            views >= 1_000_000L -> String.format("%.1fM", views / 1_000_000.0)
+            views >= 1_000L -> String.format("%.1fK", views / 1_000.0)
+            else -> views.toString()
         }
     }
 

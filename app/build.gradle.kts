@@ -12,8 +12,8 @@ android {
         applicationId = "com.vmapps.stream"
         minSdk = 24
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.4.0"
+        versionCode = 14
+        versionName = "1.5.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -62,6 +62,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -94,5 +95,7 @@ dependencies {
     implementation(libs.androidx.media3.ui)
     implementation(libs.youtubedl.library)
     implementation(libs.youtubedl.ffmpeg)
+    implementation(libs.newpipe.extractor)
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
     testImplementation(libs.junit)
 }

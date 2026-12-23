@@ -1,0 +1,261 @@
+package com.vmapps.stream.engine
+
+import com.vmapps.stream.data.ResolvedStream
+import com.vmapps.stream.data.StreamQuality
+import com.vmapps.stream.data.StreamSearchResult
+import com.vmapps.stream.data.UrlHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.schabi.newpipe.extractor.NewPipe
+import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.localization.ContentCountry
+import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.stream.AudioStream
+import org.schabi.newpipe.extractor.stream.StreamInfo
+import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import org.schabi.newpipe.extractor.stream.VideoStream
+
+object NewPipeEngine {
+
+    @Volatile
+    private var initialized = false
+
+    private val streamCache = object : LinkedHashMap<String, StreamInfo>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StreamInfo>?): Boolean =
+            size > 8
+    }
+
+    fun ensureInitialized() {
+        if (initialized) return
+        synchronized(this) {
+            if (initialized) return
+            NewPipe.init(NewPipeDownloader, Localization("en", "IN"), ContentCountry("IN"))
+            initialized = true
+        }
+    }
+
+    fun clearCachedStream(url: String) {
+        synchronized(streamCache) {
+            streamCache.remove(url.trim())
+        }
+    }
+
+    suspend fun searchYouTube(
+        query: String,
+        limit: Int = 20
+    ): Result<List<StreamSearchResult>> = withContext(Dispatchers.IO) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isBlank()) return@withContext Result.success(emptyList())
+        runCatching {
+            ensureInitialized()
+            val yt = ServiceList.YouTube
+            val qh = yt.searchQHFactory.fromQuery(cleanQuery)
+            val info = SearchInfo.getInfo(yt, qh)
+            info.relatedItems
+                .filterIsInstance<StreamInfoItem>()
+                .take(limit)
+                .map { item ->
+                    val thumb = item.thumbnails
+                        .maxByOrNull { it.width * it.height }
+                        ?.url
+                        .orEmpty()
+                    StreamSearchResult(
+                        id = item.url.substringAfter("v=", item.url).substringBefore("&"),
+                        title = item.name.orEmpty(),
+                        uploader = item.uploaderName.orEmpty().ifBlank { "YouTube" },
+                        durationSec = item.duration.coerceAtLeast(0L),
+                        url = item.url,
+                        sourceHost = "YouTube",
+                        thumbnailUrl = thumb,
+                        viewCount = item.viewCount
+                    )
+                }
+        }
+    }
+
+    suspend fun resolveStream(
+        url: String,
+        quality: StreamQuality,
+        audioOnly: Boolean,
+        useCache: Boolean = true
+    ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
+        val cleanUrl = url.trim()
+        runCatching {
+            ensureInitialized()
+            val info = if (useCache) {
+                synchronized(streamCache) { streamCache[cleanUrl] }
+            } else {
+                null
+            } ?: StreamInfo.getInfo(ServiceList.YouTube, cleanUrl).also { fetched ->
+                synchronized(streamCache) {
+                    streamCache[cleanUrl] = fetched
+                }
+            }
+            buildResolvedStream(cleanUrl, info, quality, audioOnly)
+        }
+    }
+
+    private fun buildResolvedStream(
+        sourceUrl: String,
+        info: StreamInfo,
+        quality: StreamQuality,
+        audioOnly: Boolean
+    ): ResolvedStream {
+        val title = info.name.orEmpty().ifBlank { UrlHelper.hostLabel(sourceUrl) }
+        val uploader = info.uploaderName.orEmpty().ifBlank { "YouTube" }
+        val duration = info.duration.coerceAtLeast(0L)
+        val description = runCatching { info.description?.content.orEmpty() }.getOrDefault("")
+        val uploadDate = info.textualUploadDate.orEmpty()
+        val thumb = info.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
+        val related = info.relatedItems
+            .filterIsInstance<StreamInfoItem>()
+            .take(12)
+            .map { item ->
+                val rThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
+                StreamSearchResult(
+                    id = item.url.substringAfter("v=", item.url).substringBefore("&"),
+                    title = item.name.orEmpty(),
+                    uploader = item.uploaderName.orEmpty().ifBlank { "YouTube" },
+                    durationSec = item.duration.coerceAtLeast(0L),
+                    url = item.url,
+                    sourceHost = "YouTube",
+                    thumbnailUrl = rThumb,
+                    viewCount = item.viewCount
+                )
+            }
+
+        val bestAudio = pickBestAudio(info.audioStreams)
+
+        if (audioOnly) {
+            val aUrl = bestAudio?.content?.takeIf { it.startsWith("http") }
+                ?: info.videoStreams.firstOrNull { it.content?.startsWith("http") == true }?.content
+                ?: error("No audio stream found")
+            return ResolvedStream(
+                sourceUrl = sourceUrl,
+                title = title,
+                uploader = uploader,
+                durationSec = duration,
+                videoUrl = null,
+                audioUrl = aUrl,
+                isMerged = false,
+                isAudioOnly = true,
+                qualityLabel = if (bestAudio != null && bestAudio.averageBitrate > 0) "${bestAudio.averageBitrate} kbps" else "Audio",
+                sourceHost = "YouTube",
+                description = description,
+                viewCount = info.viewCount,
+                uploadDate = uploadDate,
+                thumbnailUrl = thumb,
+                relatedItems = related,
+                engineName = "NewPipe"
+            )
+        }
+
+        val maxH = quality.maxHeight
+        val progressive = pickBestProgressive(info.videoStreams, maxH)
+        val videoOnly = pickBestVideoOnly(info.videoOnlyStreams, maxH)
+        val progHeight = parseHeight(progressive?.resolution)
+        val sepHeight = parseHeight(videoOnly?.resolution)
+        val useSeparate = videoOnly != null && bestAudio != null &&
+            (progressive == null || sepHeight > progHeight)
+
+        if (useSeparate) {
+            val vUrl = videoOnly!!.content
+            val aUrl = bestAudio!!.content
+            val fbUrl = progressive?.content?.takeIf { it.startsWith("http") }
+            val qLabel = if (sepHeight > 0) "${sepHeight}p" else quality.key
+            return ResolvedStream(
+                sourceUrl = sourceUrl,
+                title = title,
+                uploader = uploader,
+                durationSec = duration,
+                videoUrl = vUrl,
+                audioUrl = aUrl,
+                fallbackProgressiveUrl = fbUrl,
+                isMerged = true,
+                isAudioOnly = false,
+                qualityLabel = qLabel,
+                sourceHost = "YouTube",
+                description = description,
+                viewCount = info.viewCount,
+                uploadDate = uploadDate,
+                thumbnailUrl = thumb,
+                relatedItems = related,
+                engineName = "NewPipe"
+            )
+        }
+
+        if (progressive != null) {
+            val qLabel = if (progHeight > 0) "${progHeight}p" else "Auto"
+            return ResolvedStream(
+                sourceUrl = sourceUrl,
+                title = title,
+                uploader = uploader,
+                durationSec = duration,
+                videoUrl = progressive.content,
+                audioUrl = null,
+                isMerged = false,
+                isAudioOnly = false,
+                qualityLabel = qLabel,
+                sourceHost = "YouTube",
+                description = description,
+                viewCount = info.viewCount,
+                uploadDate = uploadDate,
+                thumbnailUrl = thumb,
+                relatedItems = related,
+                engineName = "NewPipe"
+            )
+        }
+
+        error("No playable YouTube stream found")
+    }
+
+    private fun parseHeight(resolution: String?): Int {
+        if (resolution.isNullOrBlank()) return 0
+        return Regex("(\d+)").find(resolution)?.value?.toIntOrNull() ?: 0
+    }
+
+    private fun pickBestAudio(streams: List<AudioStream>): AudioStream? {
+        val valid = streams.filter { !it.content.isNullOrBlank() && it.content.startsWith("http") }
+        return valid.maxByOrNull { s ->
+            val fmtBonus = if (s.format?.suffix in listOf("m4a", "mp4", "aac")) 500 else 0
+            fmtBonus + s.averageBitrate
+        }
+    }
+
+    private fun pickBestProgressive(streams: List<VideoStream>, maxHeight: Int): VideoStream? {
+        val valid = streams.filter {
+            !it.isVideoOnly && !it.content.isNullOrBlank() && it.content.startsWith("http")
+        }
+        val within = valid.filter {
+            val h = parseHeight(it.resolution)
+            h == 0 || h <= maxHeight
+        }
+        val pool = if (within.isNotEmpty()) within else valid
+        return pool.maxByOrNull { s ->
+            val mp4Bonus = if (s.format?.suffix == "mp4") 100_000 else 0
+            mp4Bonus + parseHeight(s.resolution) * 100
+        }
+    }
+
+    private fun pickBestVideoOnly(streams: List<VideoStream>, maxHeight: Int): VideoStream? {
+        val valid = streams.filter {
+            it.isVideoOnly && !it.content.isNullOrBlank() && it.content.startsWith("http")
+        }
+        val nonAv1 = valid.filter { s ->
+            val codec = s.codec.orEmpty().lowercase()
+            !codec.startsWith("av01")
+        }.ifEmpty { valid }
+        val within = nonAv1.filter {
+            val h = parseHeight(it.resolution)
+            h == 0 || h <= maxHeight
+        }
+        val pool = if (within.isNotEmpty()) within else nonAv1
+        return pool.maxByOrNull { s ->
+            val codec = s.codec.orEmpty().lowercase()
+            val h264Bonus = if (codec.startsWith("avc1")) 500_000 else 0
+            val mp4Bonus = if (s.format?.suffix == "mp4") 100_000 else 0
+            h264Bonus + mp4Bonus + parseHeight(s.resolution) * 100
+        }
+    }
+}

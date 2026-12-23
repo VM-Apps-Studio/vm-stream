@@ -97,8 +97,14 @@
     <string name="update_checking">जाँच जारी है…</string>
     <string name="update_up_to_date">आप पहले से नवीनतम वर्ज़न पर हैं</string>
     <string name="update_available_title">नया अपडेट उपलब्ध है</string>
-    <string name="update_download">डाउनलोड करें</string>
+    <string name="update_download">डाउनलोड व अपडेट करें</string>
     <string name="update_install">इंस्टॉल करें</string>
     <string name="update_cancel">बाद में</string>
     <string name="update_failed">अपडेट जाँच विफल रही</string>
+    <string name="description_label">विवरण</string>
+    <string name="show_more">और देखें</string>
+    <string name="show_less">कम देखें</string>
+    <string name="related_videos">संबंधित वीडियो</string>
+    <string name="views_label">%1$s व्यूज</string>
+    <string name="update_downloading_pct">डाउनलोड हो रहा है… %1$d%%</string>
 </resources>

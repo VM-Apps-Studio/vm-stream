@@ -9,6 +9,8 @@ coroutines = "1.9.0"
 datastore = "1.1.1"
 media3 = "1.5.1"
 youtubedl = "0.18.1"
+newpipeExtractor = "v0.27.1"
+desugarJdkLibs = "2.1.3"
 junit = "4.13.2"
 
 [libraries]
@@ -31,6 +33,8 @@ androidx-media3-session = { group = "androidx.media3", name = "media3-session", 
 androidx-media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 youtubedl-library = { group = "io.github.junkfood02.youtubedl-android", name = "library", version.ref = "youtubedl" }
 youtubedl-ffmpeg = { group = "io.github.junkfood02.youtubedl-android", name = "ffmpeg", version.ref = "youtubedl" }
+newpipe-extractor = { group = "com.github.teamnewpipe", name = "newpipeextractor", version.ref = "newpipeExtractor" }
+desugar-jdk-libs-nio = { group = "com.android.tools", name = "desugar_jdk_libs_nio", version.ref = "desugarJdkLibs" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

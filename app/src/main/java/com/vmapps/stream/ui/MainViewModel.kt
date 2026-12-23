@@ -57,7 +57,10 @@ data class StreamUiState(
     val ytDlpStatusMessage: String? = null,
     val isCheckingUpdate: Boolean = false,
     val pendingUpdate: AppUpdateInfo? = null,
+    val isDownloadingUpdate: Boolean = false,
     val updateProgress: Int? = null,
+    val updateDownloadedBytes: Long = 0L,
+    val updateTotalBytes: Long = -1L,
     val updateMessage: String? = null
 )
 
@@ -405,26 +408,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissUpdateDialog() {
-        _uiState.value = _uiState.value.copy(pendingUpdate = null, updateProgress = null)
+        if (_uiState.value.isDownloadingUpdate) return
+        _uiState.value = _uiState.value.copy(
+            pendingUpdate = null,
+            updateProgress = null,
+            updateDownloadedBytes = 0L,
+            updateTotalBytes = -1L
+        )
     }
 
     fun downloadOrInstallUpdate() {
+        if (_uiState.value.isDownloadingUpdate) return
         val ctx = getApplication<Application>()
         val info = _uiState.value.pendingUpdate ?: return
         val cached = AppUpdateChecker.getCachedApkIfValid(ctx, info)
         if (cached != null) {
+            // Immediately close update dialog and hand off to Android installer
+            _uiState.value = _uiState.value.copy(
+                pendingUpdate = null,
+                isDownloadingUpdate = false,
+                updateProgress = null,
+                updateDownloadedBytes = 0L,
+                updateTotalBytes = -1L
+            )
             AppUpdateChecker.installOrRequestPermission(ctx, cached, info.versionCode)
             return
         }
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(updateProgress = 0)
-            AppUpdateChecker.downloadAndPrepareApk(ctx, info) { progress ->
-                _uiState.value = _uiState.value.copy(updateProgress = progress)
+            _uiState.value = _uiState.value.copy(
+                isDownloadingUpdate = true,
+                updateProgress = 0,
+                updateDownloadedBytes = 0L,
+                updateTotalBytes = -1L,
+                updateMessage = null
+            )
+            AppUpdateChecker.downloadAndPrepareApk(ctx, info) { progress, downloaded, total ->
+                _uiState.value = _uiState.value.copy(
+                    updateProgress = progress,
+                    updateDownloadedBytes = downloaded,
+                    updateTotalBytes = total
+                )
             }.onSuccess { file ->
-                _uiState.value = _uiState.value.copy(updateProgress = 100)
+                // Immediately dismiss dialog before launching installer so it never stays stuck at 100%
+                _uiState.value = _uiState.value.copy(
+                    pendingUpdate = null,
+                    isDownloadingUpdate = false,
+                    updateProgress = null,
+                    updateDownloadedBytes = 0L,
+                    updateTotalBytes = -1L
+                )
                 AppUpdateChecker.installOrRequestPermission(ctx, file, info.versionCode)
             }.onFailure {
-                _uiState.value = _uiState.value.copy(updateProgress = null, updateMessage = "FAILED")
+                _uiState.value = _uiState.value.copy(
+                    isDownloadingUpdate = false,
+                    updateProgress = null,
+                    updateDownloadedBytes = 0L,
+                    updateTotalBytes = -1L,
+                    updateMessage = "FAILED"
+                )
             }
         }
     }

@@ -75,6 +75,8 @@ import com.vmapps.stream.data.DownloadOption
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.StreamMode
 import com.vmapps.stream.data.StreamQuality
+import com.vmapps.stream.data.UrlHelper
+import com.vmapps.stream.ui.components.ThumbnailImage
 import com.vmapps.stream.ui.StreamUiState
 
 @Composable
@@ -98,11 +100,13 @@ fun PlayerScreen(
     onSetSleepTimer: (Int) -> Unit,
     onStartDownload: (DownloadOption) -> Unit,
     onClearDownloadStatus: () -> Unit,
+    onPlayRelated: (String) -> Unit,
     contentPadding: PaddingValues
 ) {
     val activity = LocalContext.current.findActivity()
     var isLandscapeFullscreen by remember { mutableStateOf(false) }
     var showDownloadDialog by remember { mutableStateOf(false) }
+    var descriptionExpanded by remember(stream?.sourceUrl) { mutableStateOf(false) }
 
     if (isLandscapeFullscreen && stream != null && !stream.isAudioOnly && player != null) {
         Box(
@@ -315,9 +319,8 @@ fun PlayerScreen(
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     val badgeText = when {
-                        stream.isAudioOnly -> stringResource(R.string.audio_stream_badge)
-                        stream.isMerged -> "${stringResource(R.string.merged_stream_badge)} · ${stream.qualityLabel}"
-                        else -> "${stringResource(R.string.direct_stream_badge)} · ${stream.qualityLabel}"
+                        stream.isAudioOnly -> "${stream.engineName} · ${stringResource(R.string.audio_stream_badge)}"
+                        else -> "${stream.engineName} · ${stream.qualityLabel}"
                     }
                     Text(
                         text = badgeText,
@@ -327,6 +330,19 @@ fun PlayerScreen(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
+            }
+            val metaParts = buildList {
+                val views = UrlHelper.formatViews(stream.viewCount)
+                if (views.isNotBlank()) add(stringResource(R.string.views_label, views))
+                if (stream.uploadDate.isNotBlank()) add(stream.uploadDate)
+            }
+            if (metaParts.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = metaParts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             // Show custom transport buttons only in Audio-Only mode (video uses PlayerView controls)
@@ -624,6 +640,123 @@ fun PlayerScreen(
                                 progress = { state.downloadProgress / 100f },
                                 modifier = Modifier.fillMaxWidth()
                             )
+                        }
+                    }
+                }
+            }
+
+            if (stream.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { descriptionExpanded = !descriptionExpanded },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            text = stringResource(R.string.description_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stream.description.trim(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (descriptionExpanded) 40 else 3,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(if (descriptionExpanded) R.string.show_less else R.string.show_more),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            if (stream.relatedItems.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = stringResource(R.string.related_videos),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    stream.relatedItems.forEach { item ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onPlayRelated(item.url) },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(120.dp)
+                                        .aspectRatio(16f / 9f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.Black)
+                                ) {
+                                    ThumbnailImage(
+                                        url = item.thumbnailUrl,
+                                        contentDescription = item.title,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    val dur = UrlHelper.formatDuration(item.durationSec)
+                                    if (dur.isNotBlank()) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color.Black.copy(alpha = 0.78f),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(4.dp)
+                                        ) {
+                                            Text(
+                                                text = dur,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.title,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    val sub = buildList {
+                                        if (item.uploader.isNotBlank()) add(item.uploader)
+                                        val v = UrlHelper.formatViews(item.viewCount)
+                                        if (v.isNotBlank()) add(stringResource(R.string.views_label, v))
+                                    }.joinToString(" · ")
+                                    Text(
+                                        text = sub,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }

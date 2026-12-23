@@ -38,6 +38,7 @@ object StreamExtractor {
     }
 
     fun clearCachedMetadata(url: String) {
+        NewPipeEngine.clearCachedStream(url)
         synchronized(metadataCache) {
             metadataCache.remove(url.trim())
         }
@@ -105,11 +106,19 @@ object StreamExtractor {
     suspend fun searchYouTube(
         context: Context,
         query: String,
-        limit: Int = 12
+        limit: Int = 20
     ): Result<List<StreamSearchResult>> = withContext(Dispatchers.IO) {
-        ensureInitialized(context).getOrElse { return@withContext Result.failure(it) }
         val cleanQuery = query.trim()
         if (cleanQuery.isBlank()) return@withContext Result.success(emptyList())
+
+        // Fast pure-Java NewPipe search (~1s, no Python startup!)
+        val npResult = NewPipeEngine.searchYouTube(cleanQuery, limit)
+        if (npResult.isSuccess && !npResult.getOrNull().isNullOrEmpty()) {
+            return@withContext npResult
+        }
+
+        // Fallback to yt-dlp only if NewPipe fails
+        ensureInitialized(context).getOrElse { return@withContext npResult }
 
         runCatching {
             val request = YoutubeDLRequest("ytsearch$limit:$cleanQuery").apply {
@@ -161,6 +170,13 @@ object StreamExtractor {
         useCache: Boolean = true
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         val cleanUrl = url.trim()
+
+        // Fast pure-Java NewPipe extraction for YouTube links
+        if (isYouTubeUrl(cleanUrl) && clientIndex == 0) {
+            val npStream = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly, useCache)
+            if (npStream.isSuccess) return@withContext npStream
+        }
+
         if (useCache) {
             val cached = synchronized(metadataCache) { metadataCache[cleanUrl] }
             if (cached != null) {

@@ -97,8 +97,14 @@
     <string name="update_checking">Checking…</string>
     <string name="update_up_to_date">Already on the latest version</string>
     <string name="update_available_title">Update available</string>
-    <string name="update_download">Download</string>
+    <string name="update_download">Download &amp; Update</string>
     <string name="update_install">Install now</string>
     <string name="update_cancel">Later</string>
     <string name="update_failed">Update check failed</string>
+    <string name="description_label">Description</string>
+    <string name="show_more">Show more</string>
+    <string name="show_less">Show less</string>
+    <string name="related_videos">Related videos</string>
+    <string name="views_label">%1$s views</string>
+    <string name="update_downloading_pct">Downloading… %1$d%%</string>
 </resources>

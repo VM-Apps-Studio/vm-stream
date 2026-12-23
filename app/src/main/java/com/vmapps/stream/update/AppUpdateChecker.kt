@@ -117,7 +117,9 @@ object AppUpdateChecker {
         val versionName = obj.optString("versionName", obj.optString("version", versionCode.toString()))
         val apkUrl = obj.optString("apkUrl", "").ifBlank { obj.optString("downloadUrl", "") }
         if (apkUrl.isBlank()) return null
-        val rawNotes = obj.optString("releaseNotes", obj.optString("notes", ""))
+        val rawNotes = listOf("releaseNotes", "notes", "changelog", "body", "description")
+            .firstNotNullOfOrNull { k -> obj.optString(k, "").takeIf { it.isNotBlank() } }
+            .orEmpty()
         return AppUpdateInfo(versionCode, versionName, apkUrl, formatUserFacingNotes(rawNotes, hindi))
     }
 
@@ -130,7 +132,7 @@ object AppUpdateChecker {
     suspend fun downloadAndPrepareApk(
         context: Context,
         info: AppUpdateInfo,
-        onProgress: (Int) -> Unit = {}
+        onProgress: (Int, Long, Long) -> Unit = { _, _, _ -> }
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -138,7 +140,7 @@ object AppUpdateChecker {
             val partFile = File(updatesDir, "${APP_KEY}-v${info.versionName}-b${info.versionCode}.apk.part")
 
             if (finalFile.exists() && isValidApk(context, finalFile, info.versionCode)) {
-                onProgress(100)
+                onProgress(100, finalFile.length(), finalFile.length())
                 return@runCatching finalFile
             }
             if (partFile.exists()) partFile.delete()
@@ -159,9 +161,8 @@ object AppUpdateChecker {
                         if (read == -1) break
                         output.write(buffer, 0, read)
                         downloaded += read
-                        if (total > 0L) {
-                            onProgress(((downloaded * 100L) / total).toInt().coerceIn(0, 100))
-                        }
+                        val pct = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
+                        onProgress(pct, downloaded, total)
                     }
                     output.flush()
                 }
@@ -177,7 +178,7 @@ object AppUpdateChecker {
                 partFile.copyTo(finalFile, overwrite = true)
                 partFile.delete()
             }
-            onProgress(100)
+            onProgress(100, finalFile.length(), finalFile.length())
             finalFile
         }
     }

@@ -132,6 +132,7 @@ class MainActivity : ComponentActivity() {
                                     onSetSleepTimer = viewModel::setSleepTimer,
                                     onStartDownload = { opt -> currentStream?.let { s -> viewModel.startDownload(s, opt) } },
                                     onClearDownloadStatus = viewModel::clearDownloadStatus,
+                                    onPlayRelated = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
                                     contentPadding = contentPadding
                                 )
                                 else -> SettingsScreen(

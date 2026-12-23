@@ -362,30 +362,69 @@ fun SettingsScreen(
 
     state.pendingUpdate?.let { info ->
         val cached = AppUpdateChecker.getCachedApkIfValid(context, info) != null
+        val downloading = state.isDownloadingUpdate
         AlertDialog(
-            onDismissRequest = onDismissUpdate,
-            title = { Text("${stringResource(R.string.update_available_title)} (v${info.versionName})") },
+            onDismissRequest = { if (!downloading) onDismissUpdate() },
+            title = {
+                Text(
+                    text = "${stringResource(R.string.update_available_title)} · ${stringResource(R.string.version_format, info.versionName, info.versionCode.toInt())}"
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(text = info.userNotes, style = MaterialTheme.typography.bodySmall)
-                    state.updateProgress?.let { p ->
+                    if (downloading) {
+                        val pct = (state.updateProgress ?: 0).coerceIn(0, 100)
+                        val dlMb = String.format("%.1f", state.updateDownloadedBytes / (1024f * 1024f))
+                        val sizeText = if (state.updateTotalBytes > 0L) {
+                            val totalMb = String.format("%.1f", state.updateTotalBytes / (1024f * 1024f))
+                            "$dlMb / $totalMb MB"
+                        } else {
+                            "$dlMb MB"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.update_downloading_pct, pct),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = sizeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         LinearProgressIndicator(
-                            progress = { p / 100f },
+                            progress = { pct / 100f },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDownloadInstallUpdate) {
+                TextButton(
+                    onClick = onDownloadInstallUpdate,
+                    enabled = !downloading
+                ) {
                     Text(
-                        text = stringResource(if (cached) R.string.update_install else R.string.update_download)
+                        text = when {
+                            downloading -> stringResource(R.string.update_downloading_pct, (state.updateProgress ?: 0).coerceIn(0, 100))
+                            cached -> stringResource(R.string.update_install)
+                            else -> stringResource(R.string.update_download)
+                        }
                     )
                 }
             },
             dismissButton = {
-                TextButton(onClick = onDismissUpdate) {
-                    Text(stringResource(R.string.update_cancel))
+                if (!downloading) {
+                    TextButton(onClick = onDismissUpdate) {
+                        Text(stringResource(R.string.update_cancel))
+                    }
                 }
             }
         )
