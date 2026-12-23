@@ -13,7 +13,9 @@ data class SavedStreamItem(
     val uploader: String,
     val durationSec: Long,
     val sourceHost: String,
-    val isAudioOnly: Boolean = false
+    val isAudioOnly: Boolean = false,
+    val thumbnailUrl: String = "",
+    val watchedAtMs: Long = 0L
 )
 
 class HistoryStore(context: Context) {
@@ -26,7 +28,13 @@ class HistoryStore(context: Context) {
     val favorites: StateFlow<List<SavedStreamItem>> = _favorites.asStateFlow()
 
     fun addToHistory(item: SavedStreamItem) {
-        val updated = (listOf(item) + _history.value.filterNot { it.url == item.url }).take(MAX_HISTORY)
+        val updated = listOf(item) + _history.value.filterNot { it.url == item.url }
+        _history.value = updated
+        saveList(KEY_HISTORY, updated)
+    }
+
+    fun removeFromHistory(url: String) {
+        val updated = _history.value.filterNot { it.url == url }
         _history.value = updated
         saveList(KEY_HISTORY, updated)
     }
@@ -41,7 +49,7 @@ class HistoryStore(context: Context) {
         val updated = if (exists) {
             _favorites.value.filterNot { it.url == item.url }
         } else {
-            (listOf(item) + _favorites.value).take(MAX_FAVORITES)
+            listOf(item) + _favorites.value.filterNot { it.url == item.url }
         }
         _favorites.value = updated
         saveList(KEY_FAVORITES, updated)
@@ -65,7 +73,9 @@ class HistoryStore(context: Context) {
                             uploader = o.optString("uploader", ""),
                             durationSec = o.optLong("durationSec", 0L),
                             sourceHost = o.optString("sourceHost", "Web"),
-                            isAudioOnly = o.optBoolean("isAudioOnly", false)
+                            isAudioOnly = o.optBoolean("isAudioOnly", false),
+                            thumbnailUrl = o.optString("thumbnailUrl", ""),
+                            watchedAtMs = o.optLong("watchedAtMs", 0L)
                         )
                     )
                 }
@@ -84,6 +94,8 @@ class HistoryStore(context: Context) {
                     put("durationSec", item.durationSec)
                     put("sourceHost", item.sourceHost)
                     put("isAudioOnly", item.isAudioOnly)
+                    put("thumbnailUrl", item.thumbnailUrl)
+                    put("watchedAtMs", item.watchedAtMs)
                 }
             )
         }
@@ -94,7 +106,6 @@ class HistoryStore(context: Context) {
         private const val PREFS_NAME = "vm_stream_library"
         private const val KEY_HISTORY = "recent_history"
         private const val KEY_FAVORITES = "favorites"
-        private const val MAX_HISTORY = 20
-        private const val MAX_FAVORITES = 40
+
     }
 }

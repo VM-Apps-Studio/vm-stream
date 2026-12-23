@@ -57,6 +57,7 @@ data class StreamUiState(
     val sleepMinutes: Int = 0,
     val downloadTasks: List<DownloadTask> = emptyList(),
     val showDownloads: Boolean = false,
+    val showHistory: Boolean = false,
     val downloadToastText: String? = null,
     val downloadToastIsDone: Boolean = false,
     val downloadToastUri: String? = null,
@@ -230,7 +231,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             uploader = resolved.uploader,
                             durationSec = resolved.durationSec,
                             sourceHost = resolved.sourceHost,
-                            isAudioOnly = resolved.isAudioOnly
+                            isAudioOnly = resolved.isAudioOnly,
+                            thumbnailUrl = resolved.thumbnailUrl,
+                            watchedAtMs = System.currentTimeMillis()
                         )
                     )
                     val detectedPlatform = when (resolved.sourceHost) {
@@ -319,7 +322,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 uploader = stream.uploader,
                 durationSec = stream.durationSec,
                 sourceHost = stream.sourceHost,
-                isAudioOnly = stream.isAudioOnly
+                isAudioOnly = stream.isAudioOnly,
+                thumbnailUrl = stream.thumbnailUrl,
+                watchedAtMs = System.currentTimeMillis()
             )
         )
     }
@@ -341,8 +346,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openHistory() {
+        _uiState.value = _uiState.value.copy(showHistory = true, showDownloads = false)
+    }
+
+    fun closeHistory() {
+        _uiState.value = _uiState.value.copy(showHistory = false)
+    }
+
+    fun removeHistoryItem(url: String) {
+        historyStore.removeFromHistory(url)
+    }
+
+    fun toggleFavoriteItem(item: SavedStreamItem) {
+        historyStore.toggleFavorite(item)
+    }
+
     fun openDownloads() {
-        _uiState.value = _uiState.value.copy(showDownloads = true, downloadToastText = null)
+        _uiState.value = _uiState.value.copy(showDownloads = true, showHistory = false, downloadToastText = null)
     }
 
     fun closeDownloads() {

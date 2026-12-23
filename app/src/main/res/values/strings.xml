@@ -135,5 +135,10 @@
     <string name="action_view">View</string>
     <string name="action_open">Open</string>
     <string name="action_share">Share</string>
-    <string name="action_clear">Clear</string>
+    <string name="history_title">History</string>
+    <string name="history_empty">No watch history yet</string>
+    <string name="favorites_empty">No saved videos yet</string>
+    <string name="history_clear_title">Clear watch history?</string>
+    <string name="history_clear_message">All watched items will be removed from History.</string>
+    <string name="action_remove">Remove</string>
 </resources>

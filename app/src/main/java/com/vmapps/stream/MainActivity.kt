@@ -56,6 +56,7 @@ import com.vmapps.stream.ui.MainViewModel
 import com.vmapps.stream.ui.components.MiniPlayerBar
 import com.vmapps.stream.ui.screens.ChannelOverlay
 import com.vmapps.stream.ui.screens.DownloadsOverlay
+import com.vmapps.stream.ui.screens.HistoryOverlay
 import com.vmapps.stream.ui.screens.HomeSearchScreen
 import com.vmapps.stream.ui.screens.PlayerScreen
 import com.vmapps.stream.ui.screens.SettingsScreen
@@ -164,6 +165,8 @@ class MainActivity : ComponentActivity() {
                                     history = history,
                                     favorites = favorites,
                                     onSelectPlatform = viewModel::selectSearchPlatform,
+                                    onOpenHistory = viewModel::openHistory,
+                                    onRemoveHistory = viewModel::removeHistoryItem,
                                     onOpenDownloads = viewModel::openDownloads,
                                     onOpenSettings = { viewModel.selectTab(2) },
                                     onClearHistory = viewModel::clearHistory,
@@ -245,6 +248,20 @@ class MainActivity : ComponentActivity() {
                                         viewModel.closeChannel()
                                         viewModel.playUrl(url, forceAudioOnly = false)
                                     }
+                                )
+                            }
+
+                            if (uiState.showHistory) {
+                                HistoryOverlay(
+                                    history = history,
+                                    favorites = favorites,
+                                    bottomInset = if (showMini) 84.dp else 16.dp,
+                                    onClose = viewModel::closeHistory,
+                                    onPlayVideo = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
+                                    onPlayAudio = { url -> viewModel.playUrl(url, forceAudioOnly = true) },
+                                    onRemoveHistory = viewModel::removeHistoryItem,
+                                    onToggleFavorite = viewModel::toggleFavoriteItem,
+                                    onClearHistory = viewModel::clearHistory
                                 )
                             }
 

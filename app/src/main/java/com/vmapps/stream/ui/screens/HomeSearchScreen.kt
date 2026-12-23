@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Link
@@ -78,6 +79,8 @@ fun HomeSearchScreen(
     history: List<SavedStreamItem>,
     favorites: List<SavedStreamItem>,
     onSelectPlatform: (SearchPlatform) -> Unit,
+    onOpenHistory: () -> Unit,
+    onRemoveHistory: (String) -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onClearHistory: () -> Unit,
@@ -109,6 +112,13 @@ fun HomeSearchScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenHistory) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = stringResource(R.string.history_title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 val activeDlCount = state.downloadTasks.count {
                     it.stage == DownloadStage.QUEUED ||
                         it.stage == DownloadStage.DOWNLOADING ||
@@ -427,7 +437,8 @@ fun HomeSearchScreen(
                     SavedItemCard(
                         item = saved,
                         onPlayVideo = { onPlayVideo(saved.url) },
-                        onPlayAudio = { onPlayAudio(saved.url) }
+                        onPlayAudio = { onPlayAudio(saved.url) },
+                        onRemove = if (libTab == 0) ({ onRemoveHistory(saved.url) }) else null
                     )
                 }
             }
@@ -561,7 +572,8 @@ private fun SearchResultCard(
 private fun SavedItemCard(
     item: SavedStreamItem,
     onPlayVideo: () -> Unit,
-    onPlayAudio: () -> Unit
+    onPlayAudio: () -> Unit,
+    onRemove: (() -> Unit)? = null
 ) {
     Surface(
         modifier = Modifier
@@ -573,33 +585,49 @@ private fun SavedItemCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
+                    .width(96.dp)
+                    .height(54.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
-                contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(R.string.mode_video),
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
+                ThumbnailImage(
+                    url = item.thumbnailUrl,
+                    contentDescription = item.title,
+                    modifier = Modifier.fillMaxSize()
                 )
+                val badgeDur = UrlHelper.formatDuration(item.durationSec)
+                if (badgeDur.isNotBlank()) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(3.dp),
+                        shape = RoundedCornerShape(5.dp),
+                        color = Color.Black.copy(alpha = 0.78f)
+                    ) {
+                        Text(
+                            text = badgeDur,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${item.sourceHost} · ${item.uploader}",
                     style = MaterialTheme.typography.labelSmall,
@@ -608,13 +636,29 @@ private fun SavedItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onPlayAudio) {
+            IconButton(
+                onClick = onPlayAudio,
+                modifier = Modifier.size(34.dp)
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Headphones,
                     contentDescription = stringResource(R.string.action_play_audio),
                     tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
+            }
+            if (onRemove != null) {
+                IconButton(
+                    onClick = onRemove,
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.action_remove),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

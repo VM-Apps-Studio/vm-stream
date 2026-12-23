@@ -135,5 +135,10 @@
     <string name="action_view">देखें</string>
     <string name="action_open">खोलें</string>
     <string name="action_share">शेयर</string>
-    <string name="action_clear">साफ़ करें</string>
+    <string name="history_title">हिस्ट्री</string>
+    <string name="history_empty">अभी कोई देखी गई वीडियो नहीं है</string>
+    <string name="favorites_empty">अभी कोई सेव वीडियो नहीं है</string>
+    <string name="history_clear_title">हिस्ट्री साफ़ करें?</string>
+    <string name="history_clear_message">देखी गई सभी वीडियो हिस्ट्री से हटा दी जाएँगी।</string>
+    <string name="action_remove">हटाएँ</string>
 </resources>
