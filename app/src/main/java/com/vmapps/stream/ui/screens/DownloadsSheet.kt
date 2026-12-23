@@ -216,6 +216,7 @@ private fun ActiveDownloadCard(
             ) {
                 ThumbnailImage(
                     url = task.thumbnailUrl,
+                    contentDescription = task.title,
                     modifier = Modifier
                         .size(width = 76.dp, height = 46.dp)
                         .clip(RoundedCornerShape(8.dp))
@@ -355,6 +356,7 @@ private fun CompletedDownloadCard(
             ) {
                 ThumbnailImage(
                     url = task.thumbnailUrl,
+                    contentDescription = task.title,
                     modifier = Modifier
                         .size(width = 76.dp, height = 46.dp)
                         .clip(RoundedCornerShape(8.dp))

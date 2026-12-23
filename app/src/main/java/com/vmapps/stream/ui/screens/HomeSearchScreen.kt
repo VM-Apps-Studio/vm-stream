@@ -585,25 +585,6 @@ private fun SearchResultCard(
                     contentDescription = item.title,
                     modifier = Modifier.fillMaxSize()
                 )
-                val progFrac = if (item.durationSec > 0L && item.lastPositionMs > 0L) {
-                    (item.lastPositionMs.toFloat() / (item.durationSec * 1000f)).coerceIn(0f, 1f)
-                } else 0f
-                if (progFrac > 0.02f) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .background(Color.Black.copy(alpha = 0.55f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progFrac)
-                                .height(3.dp)
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
-                }
                 val badgeDur = UrlHelper.formatDuration(item.durationSec)
                 if (badgeDur.isNotBlank()) {
                     Surface(
@@ -685,6 +666,25 @@ private fun SavedItemCard(
                     contentDescription = item.title,
                     modifier = Modifier.fillMaxSize()
                 )
+                val progFrac = if (item.durationSec > 0L && item.lastPositionMs > 0L) {
+                    (item.lastPositionMs.toFloat() / (item.durationSec * 1000f)).coerceIn(0f, 1f)
+                } else 0f
+                if (progFrac > 0.02f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progFrac)
+                                .height(3.dp)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
+                }
                 val badgeDur = UrlHelper.formatDuration(item.durationSec)
                 if (badgeDur.isNotBlank()) {
                     Surface(

@@ -262,6 +262,7 @@ fun PlayerScreen(
                         if (stream.thumbnailUrl.isNotBlank()) {
                             ThumbnailImage(
                                 url = stream.thumbnailUrl,
+                                contentDescription = stream.title,
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
