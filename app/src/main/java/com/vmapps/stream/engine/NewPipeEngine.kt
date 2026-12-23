@@ -71,7 +71,7 @@ object NewPipeEngine {
                         uploader = item.uploaderName.orEmpty().ifBlank { "YouTube" },
                         durationSec = item.duration.coerceAtLeast(0L),
                         url = item.url,
-                        sourceHost = host,
+                        sourceHost = "YouTube",
                         thumbnailUrl = thumb,
                         viewCount = item.viewCount
                     )
@@ -285,7 +285,7 @@ object NewPipeEngine {
                                 uploader = info.name.orEmpty().ifBlank { item.uploaderName.orEmpty() },
                                 durationSec = item.duration.coerceAtLeast(0L),
                                 url = item.url,
-                                sourceHost = host,
+                                sourceHost = "YouTube",
                                 thumbnailUrl = rThumb,
                                 viewCount = item.viewCount
                             )
