@@ -189,8 +189,11 @@ object StreamExtractor {
         if ((isYouTubeUrl(cleanUrl) || isSc) && clientIndex == 0) {
             val firstTry = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache)
             if (firstTry.isSuccess) return@withContext firstTry
-            val retryTry = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache = false)
-            if (retryTry.isSuccess) return@withContext retryTry
+            // Retry fresh only when we actually had a stale cached entry
+            if (useCache) {
+                val retryTry = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache = false)
+                if (retryTry.isSuccess) return@withContext retryTry
+            }
         }
 
         if (useCache) {

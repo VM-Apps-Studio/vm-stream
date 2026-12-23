@@ -24,9 +24,11 @@ object NewPipeDownloader : Downloader() {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = httpMethod
             instanceFollowRedirects = true
-            connectTimeout = 15_000
-            readTimeout = 20_000
+            connectTimeout = 8_000
+            readTimeout = 12_000
             setRequestProperty("User-Agent", USER_AGENT)
+            setRequestProperty("Connection", "keep-alive")
+            setRequestProperty("Accept-Encoding", "gzip")
             headers.forEach { (key, values) ->
                 values.forEachIndexed { idx, value ->
                     if (idx == 0) {
