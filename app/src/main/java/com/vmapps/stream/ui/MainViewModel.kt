@@ -40,6 +40,7 @@ data class StreamUiState(
     val activeQuality: StreamQuality = StreamQuality.Q720,
     val errorMessage: String? = null,
     val ytDlpVersion: String? = null,
+    val ytDlpChecked: Boolean = false,
     val quickJsStatus: JsEngineCheck.Status = JsEngineCheck.Status.MISSING,
     val isUpdatingYtDlp: Boolean = false,
     val ytDlpStatusMessage: String? = null,
@@ -214,7 +215,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val ver = StreamExtractor.getYtDlpVersion(ctx)
             val qjs = JsEngineCheck.status(ctx)
-            _uiState.value = _uiState.value.copy(ytDlpVersion = ver, quickJsStatus = qjs)
+            _uiState.value = _uiState.value.copy(ytDlpVersion = ver, ytDlpChecked = true, quickJsStatus = qjs)
         }
     }
 
@@ -232,6 +233,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.value = _uiState.value.copy(
                         isUpdatingYtDlp = false,
                         ytDlpVersion = ver,
+                        ytDlpChecked = true,
                         ytDlpStatusMessage = msg
                     )
                 }

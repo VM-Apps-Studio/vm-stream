@@ -270,7 +270,11 @@ fun SettingsScreen(
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 InfoRow(
                     label = stringResource(R.string.ytdlp_version_label),
-                    value = state.ytDlpVersion ?: stringResource(R.string.ytdlp_unknown)
+                    value = when {
+                        !state.ytDlpVersion.isNullOrBlank() -> state.ytDlpVersion
+                        state.ytDlpChecked -> stringResource(R.string.ytdlp_unavailable)
+                        else -> stringResource(R.string.ytdlp_unknown)
+                    }
                 )
                 val qjsText = when (state.quickJsStatus) {
                     JsEngineCheck.Status.READY -> stringResource(R.string.quickjs_ready)
@@ -322,7 +326,7 @@ fun SettingsScreen(
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 InfoRow(
                     label = stringResource(R.string.version_label),
-                    value = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                    value = stringResource(R.string.version_format, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
                 )
                 FilledTonalButton(
                     onClick = onCheckAppUpdate,
