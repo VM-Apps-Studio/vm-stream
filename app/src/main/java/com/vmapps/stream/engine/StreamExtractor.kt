@@ -9,6 +9,7 @@ import android.provider.MediaStore
 import com.vmapps.stream.data.DownloadOption
 import com.yausername.ffmpeg.FFmpeg
 import java.io.File
+import java.util.UUID
 import com.vmapps.stream.data.ResolvedStream
 import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.StreamSearchResult
@@ -198,7 +199,8 @@ object StreamExtractor {
                     }
                     applyRuntimeOptions(appCtx, playerClientArg = clientArg, clearCache = idx > 0)
                 }
-                YoutubeDL.getInstance().execute(request) { progress, _, _ ->
+                val processId = "vm-dl-${UUID.randomUUID()}"
+                YoutubeDL.getInstance().execute(request, processId) { progress, _, _ ->
                     onProgress(progress.toInt().coerceIn(0, 100))
                 }
                 val outputFile = tempDir.listFiles()

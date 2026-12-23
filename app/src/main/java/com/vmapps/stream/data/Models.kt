@@ -42,7 +42,7 @@ data class StreamSearchResult(
     val durationSec: Long,
     val url: String,
     val sourceHost: String,
-    val clientIndex: Int = 0
+    val thumbnailUrl: String = ""
 )
 
 data class ResolvedStream(
