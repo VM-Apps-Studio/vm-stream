@@ -24,7 +24,7 @@
     <string name="nothing_playing">अभी कुछ नहीं चल रहा</string>
     <string name="nothing_playing_hint">स्ट्रीम शुरू करने के लिए वीडियो खोजें या लिंक पेस्ट करें।</string>
     <string name="mode_video">वीडियो</string>
-    <string name="mode_audio">केवल ऑडियो</string>
+    <string name="mode_audio">ऑडियो</string>
     <string name="quality_label">क्वालिटी</string>
     <string name="quality_auto">ऑटो</string>
     <string name="quality_1080">1080p</string>

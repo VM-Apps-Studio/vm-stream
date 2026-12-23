@@ -264,6 +264,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         searchPlatform = detectedPlatform,
                         resumeToastText = resumeLabel
                     )
+                    if (resolved.relatedItems.isEmpty() && resolved.title.isNotBlank()) {
+                        viewModelScope.launch {
+                            val q = resolved.title.take(45)
+                            NewPipeEngine.searchYouTube(q, 12).onSuccess { list ->
+                                val filtered = list.filter { it.url != resolved.sourceUrl }
+                                if (filtered.isNotEmpty() && currentStream.value?.sourceUrl == resolved.sourceUrl) {
+                                    PlaybackHolder.currentStream.value?.let { cur ->
+                                        PlaybackHolder.updateStream(cur.copy(relatedItems = filtered))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 .onFailure { err ->
                     _uiState.value = _uiState.value.copy(

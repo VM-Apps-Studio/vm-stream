@@ -385,6 +385,16 @@ object StreamExtractor {
         val title = root.optString("title", UrlHelper.hostLabel(url))
         val uploader = root.optString("uploader", root.optString("channel", UrlHelper.hostLabel(url)))
         val duration = root.optDouble("duration", 0.0).toLong().coerceAtLeast(0L)
+        val description = root.optString("description", "")
+        val viewCount = root.optLong("view_count", -1L)
+        val rawDate = root.optString("upload_date", "")
+        val uploadDate = if (rawDate.length == 8 && rawDate.all { it.isDigit() }) {
+            "${rawDate.substring(0, 4)}-${rawDate.substring(4, 6)}-${rawDate.substring(6, 8)}"
+        } else {
+            rawDate
+        }
+        val thumbnailUrl = root.optString("thumbnail", "")
+        val uploaderUrl = root.optString("uploader_url", root.optString("channel_url", ""))
         val baseHeaders = parseHeaders(root.optJSONObject("http_headers"))
         val formats = root.optJSONArray("formats") ?: JSONArray()
 
@@ -407,7 +417,12 @@ object StreamExtractor {
                 qualityLabel = "Audio",
                 audioHeaders = aHeaders,
                 sourceHost = UrlHelper.hostLabel(url),
-                clientIndex = clientIndex
+                clientIndex = clientIndex,
+                description = description,
+                viewCount = viewCount,
+                uploadDate = uploadDate,
+                thumbnailUrl = thumbnailUrl,
+                uploaderUrl = uploaderUrl
             )
         }
 
@@ -442,7 +457,12 @@ object StreamExtractor {
                 videoHeaders = vHeaders,
                 audioHeaders = aHeaders,
                 sourceHost = UrlHelper.hostLabel(url),
-                clientIndex = clientIndex
+                clientIndex = clientIndex,
+                description = description,
+                viewCount = viewCount,
+                uploadDate = uploadDate,
+                thumbnailUrl = thumbnailUrl,
+                uploaderUrl = uploaderUrl
             )
         }
 
@@ -462,7 +482,12 @@ object StreamExtractor {
                 qualityLabel = qLabel,
                 videoHeaders = pHeaders,
                 sourceHost = UrlHelper.hostLabel(url),
-                clientIndex = clientIndex
+                clientIndex = clientIndex,
+                description = description,
+                viewCount = viewCount,
+                uploadDate = uploadDate,
+                thumbnailUrl = thumbnailUrl,
+                uploaderUrl = uploaderUrl
             )
         }
 
@@ -480,7 +505,12 @@ object StreamExtractor {
             qualityLabel = "Auto",
             videoHeaders = baseHeaders,
             sourceHost = UrlHelper.hostLabel(url),
-            clientIndex = clientIndex
+            clientIndex = clientIndex,
+            description = description,
+            viewCount = viewCount,
+            uploadDate = uploadDate,
+            thumbnailUrl = thumbnailUrl,
+            uploaderUrl = uploaderUrl
         )
     }
 

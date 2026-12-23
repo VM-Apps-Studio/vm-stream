@@ -24,7 +24,7 @@
     <string name="nothing_playing">Nothing playing yet</string>
     <string name="nothing_playing_hint">Search a video or paste a link to start streaming.</string>
     <string name="mode_video">Video</string>
-    <string name="mode_audio">Audio only</string>
+    <string name="mode_audio">Audio</string>
     <string name="quality_label">Quality</string>
     <string name="quality_auto">Auto</string>
     <string name="quality_1080">1080p</string>

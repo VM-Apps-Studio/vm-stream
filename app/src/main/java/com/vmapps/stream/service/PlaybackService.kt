@@ -54,7 +54,7 @@ object PlaybackHolder {
         _activePlayer.value = player
     }
 
-    internal fun updateStream(stream: ResolvedStream?) {
+    fun updateStream(stream: ResolvedStream?) {
         _currentStream.value = stream
     }
 
