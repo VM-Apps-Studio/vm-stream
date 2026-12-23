@@ -48,6 +48,7 @@ data class StreamUiState(
     val isDownloading: Boolean = false,
     val downloadProgress: Int = 0,
     val downloadStatus: String? = null,
+    val downloadErrorDetail: String? = null,
     val errorMessage: String? = null,
     val ytDlpVersion: String? = null,
     val ytDlpChecked: Boolean = false,
@@ -78,6 +79,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val currentStream: StateFlow<ResolvedStream?> = PlaybackHolder.currentStream
     val isPlaying: StateFlow<Boolean> = PlaybackHolder.isPlaying
+    val isBuffering: StateFlow<Boolean> = PlaybackHolder.isBuffering
     val activePlayer = PlaybackHolder.activePlayer
     val playbackError: StateFlow<String?> = PlaybackHolder.playbackError
 
@@ -101,12 +103,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             PlaybackHolder.clientRetryEvent.collect { event ->
                 val (stream, nextIndex) = event ?: return@collect
                 PlaybackHolder.clearClientRetry()
+                StreamExtractor.clearCachedMetadata(stream.sourceUrl)
                 playUrl(
                     url = stream.sourceUrl,
                     forceAudioOnly = stream.isAudioOnly,
                     qualityOverride = _uiState.value.activeQuality,
                     resumePositionMs = activePlayer.value?.currentPosition ?: 0L,
-                    clientIndex = nextIndex
+                    clientIndex = nextIndex,
+                    useCache = false
                 )
             }
         }
@@ -170,7 +174,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         forceAudioOnly: Boolean = false,
         qualityOverride: StreamQuality? = null,
         resumePositionMs: Long = 0L,
-        clientIndex: Int = 0
+        clientIndex: Int = 0,
+        useCache: Boolean = true
     ) {
         val ctx = getApplication<Application>()
         val targetQuality = qualityOverride ?: _uiState.value.activeQuality
@@ -182,7 +187,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 activeMode = targetMode,
                 activeQuality = targetQuality
             )
-            StreamExtractor.resolveStream(ctx, url, targetQuality, forceAudioOnly, clientIndex)
+            StreamExtractor.resolveStream(ctx, url, targetQuality, forceAudioOnly, clientIndex, useCache)
                 .onSuccess { resolved ->
                     PlaybackService.loadAndPlay(ctx, resolved, resumePositionMs)
                     historyStore.addToHistory(
@@ -256,12 +261,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun retryCurrentStream() {
         val stream = currentStream.value ?: return
+        StreamExtractor.clearCachedMetadata(stream.sourceUrl)
         playUrl(
             url = stream.sourceUrl,
             forceAudioOnly = stream.isAudioOnly,
             qualityOverride = _uiState.value.activeQuality,
             resumePositionMs = 0L,
-            clientIndex = (stream.clientIndex + 1) % 3
+            clientIndex = (stream.clientIndex + 1) % 3,
+            useCache = false
         )
     }
 
@@ -302,7 +309,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value = _uiState.value.copy(
                 isDownloading = true,
                 downloadProgress = 0,
-                downloadStatus = "STARTED"
+                downloadStatus = "STARTED",
+                downloadErrorDetail = null
             )
             StreamExtractor.downloadMedia(ctx, stream.sourceUrl, option) { pct ->
                 _uiState.value = _uiState.value.copy(downloadProgress = pct)
@@ -312,17 +320,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     downloadProgress = 100,
                     downloadStatus = "DONE"
                 )
-            }.onFailure {
+            }.onFailure { err ->
                 _uiState.value = _uiState.value.copy(
                     isDownloading = false,
-                    downloadStatus = "FAILED"
+                    downloadStatus = "FAILED",
+                    downloadErrorDetail = err.message ?: err::class.java.simpleName
                 )
             }
         }
     }
 
     fun clearDownloadStatus() {
-        _uiState.value = _uiState.value.copy(downloadStatus = null, downloadProgress = 0)
+        _uiState.value = _uiState.value.copy(downloadStatus = null, downloadProgress = 0, downloadErrorDetail = null)
     }
 
     fun stopPlayback() {

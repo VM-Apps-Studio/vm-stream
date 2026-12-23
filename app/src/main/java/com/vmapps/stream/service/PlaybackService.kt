@@ -34,6 +34,9 @@ object PlaybackHolder {
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
 
+    private val _isBuffering = MutableStateFlow(false)
+    val isBuffering: StateFlow<Boolean> = _isBuffering.asStateFlow()
+
     private val _playbackError = MutableStateFlow<String?>(null)
     val playbackError: StateFlow<String?> = _playbackError.asStateFlow()
 
@@ -56,6 +59,10 @@ object PlaybackHolder {
 
     internal fun updatePlaying(playing: Boolean) {
         _isPlaying.value = playing
+    }
+
+    internal fun updateBuffering(buffering: Boolean) {
+        _isBuffering.value = buffering
     }
 
     internal fun updateError(message: String?) {
@@ -93,10 +100,18 @@ class PlaybackService : MediaSessionService() {
         exoPlayer.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 PlaybackHolder.updatePlaying(isPlaying)
-                if (isPlaying) PlaybackHolder.updateError(null)
+                if (isPlaying) {
+                    PlaybackHolder.updateError(null)
+                    PlaybackHolder.updateBuffering(false)
+                }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                PlaybackHolder.updateBuffering(playbackState == Player.STATE_BUFFERING)
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                PlaybackHolder.updateBuffering(false)
                 val cur = PlaybackHolder.currentStream.value
                 val fb = cur?.fallbackProgressiveUrl
                 if (cur != null && cur.isMerged && !fb.isNullOrBlank() &&
@@ -183,14 +198,22 @@ class PlaybackService : MediaSessionService() {
         private const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 
+        private val BLOCKED_HEADERS = setOf(
+            "accept-encoding", "connection", "host", "content-length", "range", "transfer-encoding"
+        )
+
         private fun buildHttpFactory(headers: Map<String, String>): DefaultHttpDataSource.Factory {
             val ua = headers.entries.firstOrNull {
                 it.key.equals("User-Agent", ignoreCase = true)
             }?.value ?: DEFAULT_USER_AGENT
+            val safeHeaders = headers.filterKeys { key ->
+                val lower = key.lowercase()
+                lower !in BLOCKED_HEADERS && lower != "user-agent"
+            }
             return DefaultHttpDataSource.Factory()
                 .setUserAgent(ua)
                 .setAllowCrossProtocolRedirects(true)
-                .setDefaultRequestProperties(headers)
+                .setDefaultRequestProperties(safeHeaders)
                 .setConnectTimeoutMs(15_000)
                 .setReadTimeoutMs(30_000)
         }
@@ -271,6 +294,7 @@ class PlaybackService : MediaSessionService() {
             exo.clearMediaItems()
             PlaybackHolder.updateStream(null)
             PlaybackHolder.updatePlaying(false)
+            PlaybackHolder.updateBuffering(false)
         }
     }
 }

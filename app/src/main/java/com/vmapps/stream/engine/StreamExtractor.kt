@@ -26,6 +26,23 @@ object StreamExtractor {
     @Volatile
     private var initialized = false
 
+    @Volatile
+    private var ffmpegReady = false
+
+    @Volatile
+    private var ffmpegInitError: String? = null
+
+    private val metadataCache = object : LinkedHashMap<String, Pair<String, Int>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, Int>>?): Boolean =
+            size > 8
+    }
+
+    fun clearCachedMetadata(url: String) {
+        synchronized(metadataCache) {
+            metadataCache.remove(url.trim())
+        }
+    }
+
     fun playerClientLadder(context: Context): List<String?> {
         val ver = runCatching { YoutubeDL.getInstance().version(context.applicationContext) }.getOrNull()
         val jsUsed = JsEngineCheck.isUsed(context, ver)
@@ -48,6 +65,14 @@ object StreamExtractor {
             runCatching {
                 YoutubeDL.getInstance().init(context.applicationContext)
                 runCatching { FFmpeg.getInstance().init(context.applicationContext) }
+                    .onSuccess {
+                        ffmpegReady = true
+                        ffmpegInitError = null
+                    }
+                    .onFailure { err ->
+                        ffmpegReady = false
+                        ffmpegInitError = err.message ?: err::class.java.simpleName
+                    }
                 initialized = true
             }
         }
@@ -132,10 +157,21 @@ object StreamExtractor {
         url: String,
         quality: StreamQuality,
         audioOnly: Boolean,
-        clientIndex: Int = 0
+        clientIndex: Int = 0,
+        useCache: Boolean = true
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
+        val cleanUrl = url.trim()
+        if (useCache) {
+            val cached = synchronized(metadataCache) { metadataCache[cleanUrl] }
+            if (cached != null) {
+                val parsed = runCatching {
+                    parseResolvedStream(cleanUrl, cached.first, quality, audioOnly, cached.second)
+                }
+                if (parsed.isSuccess) return@withContext parsed
+            }
+        }
         ensureInitialized(context).getOrElse { return@withContext Result.failure(it) }
-        val isYt = isYouTubeUrl(url)
+        val isYt = isYouTubeUrl(cleanUrl)
         val ladder = if (isYt) playerClientLadder(context) else listOf(null)
         val safeStart = clientIndex.coerceIn(0, (ladder.size - 1).coerceAtLeast(0))
 
@@ -155,7 +191,10 @@ object StreamExtractor {
                     .map { it.trim() }
                     .lastOrNull { it.startsWith("{") }
                     ?: error("No playable stream metadata returned")
-                parseResolvedStream(url, jsonLine, quality, audioOnly, idx)
+                synchronized(metadataCache) {
+                    metadataCache[cleanUrl] = jsonLine to idx
+                }
+                parseResolvedStream(cleanUrl, jsonLine, quality, audioOnly, idx)
             }
             if (result.isSuccess) return@withContext result
             lastError = result.exceptionOrNull()
@@ -174,6 +213,10 @@ object StreamExtractor {
         val tempDir = File(appCtx.cacheDir, "vm_dl_temp").apply {
             if (exists()) deleteRecursively()
             mkdirs()
+        }
+        if (!ffmpegReady && option.isAudio) {
+            val reason = ffmpegInitError ?: "FFmpeg not initialized"
+            return@withContext Result.failure(IllegalStateException("FFmpeg unavailable: $reason"))
         }
         val isYt = isYouTubeUrl(url)
         val ladder = if (isYt) playerClientLadder(appCtx) else listOf(null)
@@ -194,8 +237,12 @@ object StreamExtractor {
                         addOption("--audio-quality", "${option.audioBitrateK}K")
                     } else {
                         val h = option.maxHeight
-                        addOption("-f", "bestvideo[height<=$h]+bestaudio/best[height<=$h]/best")
-                        addOption("--merge-output-format", "mp4")
+                        if (ffmpegReady) {
+                            addOption("-f", "bestvideo[height<=$h]+bestaudio/best[height<=$h]/best")
+                            addOption("--merge-output-format", "mp4")
+                        } else {
+                            addOption("-f", "best[height<=$h]/best")
+                        }
                     }
                     applyRuntimeOptions(appCtx, playerClientArg = clientArg, clearCache = idx > 0)
                 }
@@ -218,7 +265,9 @@ object StreamExtractor {
             lastError = attempt.exceptionOrNull()
         }
         runCatching { tempDir.deleteRecursively() }
-        Result.failure(lastError ?: IllegalStateException("Download failed"))
+        val rawMsg = lastError?.message?.trim().orEmpty()
+        val detail = if (rawMsg.isNotBlank()) rawMsg.take(260) else "Download failed (unknown error)"
+        Result.failure(IllegalStateException(detail))
     }
 
     private fun saveToPublicDownloads(context: Context, source: File, mimeType: String) {

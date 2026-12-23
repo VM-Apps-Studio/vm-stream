@@ -24,7 +24,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +62,8 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsState()
             val currentStream by viewModel.currentStream.collectAsState()
             val isPlaying by viewModel.isPlaying.collectAsState()
+            val isBuffering by viewModel.isBuffering.collectAsState()
+            var isFullscreen by remember { mutableStateOf(false) }
             val activePlayer by viewModel.activePlayer.collectAsState()
             val playbackError by viewModel.playbackError.collectAsState()
             val history by viewModel.history.collectAsState()
@@ -80,7 +84,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
                     ) {
-                        val showMini = currentStream != null && uiState.selectedTab == 0
+                        val showMini = !isFullscreen && currentStream != null && uiState.selectedTab == 0
                         val bottomInset = if (showMini) 142.dp else 82.dp
                         val contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset)
 
@@ -113,7 +117,9 @@ class MainActivity : ComponentActivity() {
                                     stream = currentStream,
                                     player = activePlayer,
                                     isPlaying = isPlaying,
+                                    isBuffering = isBuffering,
                                     playbackError = playbackError,
+                                    onFullscreenChanged = { fs -> isFullscreen = fs },
                                     onTogglePlay = viewModel::togglePlayPause,
                                     onSeekBy = viewModel::seekBy,
                                     onStop = viewModel::stopPlayback,
@@ -157,10 +163,12 @@ class MainActivity : ComponentActivity() {
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                 }
-                                VmFloatingBottomBar(
-                                    selectedTab = uiState.selectedTab,
-                                    onSelectTab = viewModel::selectTab
-                                )
+                                if (!isFullscreen) {
+                                    VmFloatingBottomBar(
+                                        selectedTab = uiState.selectedTab,
+                                        onSelectTab = viewModel::selectTab
+                                    )
+                                }
                             }
                         }
                     }

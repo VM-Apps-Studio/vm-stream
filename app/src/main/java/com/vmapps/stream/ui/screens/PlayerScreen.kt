@@ -83,7 +83,9 @@ fun PlayerScreen(
     stream: ResolvedStream?,
     player: ExoPlayer?,
     isPlaying: Boolean,
+    isBuffering: Boolean,
     playbackError: String?,
+    onFullscreenChanged: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
     onStop: () -> Unit,
@@ -101,6 +103,52 @@ fun PlayerScreen(
     val activity = LocalContext.current.findActivity()
     var isLandscapeFullscreen by remember { mutableStateOf(false) }
     var showDownloadDialog by remember { mutableStateOf(false) }
+
+    if (isLandscapeFullscreen && stream != null && !stream.isAudioOnly && player != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = true
+                        controllerAutoShow = true
+                        this.player = player
+                    }
+                },
+                update = { view ->
+                    if (view.player != player) {
+                        view.player = player
+                    }
+                }
+            )
+            if (isBuffering) {
+                CircularProgressIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
+            FilledTonalIconButton(
+                onClick = {
+                    isLandscapeFullscreen = false
+                    onFullscreenChanged(false)
+                    activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FullscreenExit,
+                    contentDescription = stringResource(R.string.action_fullscreen)
+                )
+            }
+        }
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -198,6 +246,12 @@ fun PlayerScreen(
                     )
                 } else {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+                if (isBuffering && !state.isExtracting) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(36.dp)
+                    )
                 }
             }
         }
@@ -365,6 +419,7 @@ fun PlayerScreen(
                     FilledTonalIconButton(
                         onClick = {
                             isLandscapeFullscreen = !isLandscapeFullscreen
+                            onFullscreenChanged(isLandscapeFullscreen)
                             activity.requestedOrientation = if (isLandscapeFullscreen) {
                                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                             } else {
@@ -540,7 +595,11 @@ fun PlayerScreen(
                         val msg = when {
                             state.isDownloading -> "${stringResource(R.string.download_started)} ${state.downloadProgress}%"
                             state.downloadStatus == "DONE" -> stringResource(R.string.download_done)
-                            else -> stringResource(R.string.download_failed)
+                            else -> {
+                                val base = stringResource(R.string.download_failed)
+                                val detail = state.downloadErrorDetail
+                                if (!detail.isNullOrBlank()) "$base · $detail" else base
+                            }
                         }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
