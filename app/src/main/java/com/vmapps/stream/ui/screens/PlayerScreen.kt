@@ -35,7 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Download
@@ -179,6 +178,7 @@ fun PlayerScreen(
                             AspectRatioFrameLayout.RESIZE_MODE_FIT
                         }
                         this.player = player
+                        findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                     }
                 },
                 update = { view ->
@@ -193,6 +193,7 @@ fun PlayerScreen(
                     if (view.resizeMode != targetMode) {
                         view.resizeMode = targetMode
                     }
+                    view.findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                 }
             )
             if (isBuffering) {
@@ -201,34 +202,19 @@ fun PlayerScreen(
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
-            Row(
+            FilledTonalIconButton(
+                onClick = {
+                    isLandscapeFullscreen = false
+                    onFullscreenChanged(false)
+                },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(16.dp)
             ) {
-                if (isVerticalVideo) {
-                    FilledTonalIconButton(
-                        onClick = { shortsFillMode = !shortsFillMode }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FitScreen,
-                            contentDescription = stringResource(R.string.action_fullscreen)
-                        )
-                    }
-                }
-                FilledTonalIconButton(
-                    onClick = {
-                        isLandscapeFullscreen = false
-                        onFullscreenChanged(false)
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FullscreenExit,
-                        contentDescription = stringResource(R.string.action_fullscreen)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.FullscreenExit,
+                    contentDescription = stringResource(R.string.action_fullscreen)
+                )
             }
         }
         return
