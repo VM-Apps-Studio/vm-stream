@@ -1,17 +1,15 @@
 package com.vmapps.stream.ui.screens
 
-import android.app.PictureInPictureParams
-import android.content.pm.ActivityInfo
 import android.os.Build
 import android.text.Html
-import android.util.Rational
 import android.view.View
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,7 +27,9 @@ import androidx.compose.foundation.verticalScroll
 import android.widget.Toast
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -47,12 +47,10 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
@@ -93,6 +91,7 @@ import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.components.ThumbnailImage
 import com.vmapps.stream.ui.StreamUiState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlayerScreen(
     state: StreamUiState,
@@ -107,7 +106,6 @@ fun PlayerScreen(
     onFullscreenChanged: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
-    onStop: () -> Unit,
     onRetry: () -> Unit,
     onSwitchMode: (StreamMode) -> Unit,
     onSwitchQuality: (StreamQuality) -> Unit,
@@ -119,17 +117,17 @@ fun PlayerScreen(
     onPlayRelated: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenDownloads: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     activeDownloadCount: Int = 0,
     onOpenChannel: (String, String) -> Unit,
     contentPadding: PaddingValues
 ) {
-    var isLandscapeFullscreen by remember { mutableStateOf(false) }
     val urlLooksShort = remember(stream?.sourceUrl) {
         val u = stream?.sourceUrl?.lowercase().orEmpty()
         u.contains("/shorts/") || u.contains("/reel/") || u.contains("/reels/") || u.contains("tiktok.com")
     }
     var isVerticalVideo by remember(stream?.sourceUrl) { mutableStateOf(urlLooksShort) }
-    var shortsFillMode by remember(stream?.sourceUrl) { mutableStateOf(true) }
+    var hasFirstFrame by remember(stream?.sourceUrl, player) { mutableStateOf(false) }
     LaunchedEffect(isVerticalVideo) {
         onVideoOrientationDetected(isVerticalVideo)
     }
@@ -138,12 +136,16 @@ fun PlayerScreen(
             val currentSize = player.videoSize
             if (currentSize.width > 0 && currentSize.height > 0) {
                 isVerticalVideo = currentSize.height > currentSize.width
+                hasFirstFrame = true
             }
             val listener = object : Player.Listener {
                 override fun onVideoSizeChanged(videoSize: VideoSize) {
                     if (videoSize.width > 0 && videoSize.height > 0) {
                         isVerticalVideo = videoSize.height > videoSize.width
                     }
+                }
+                override fun onRenderedFirstFrame() {
+                    hasFirstFrame = true
                 }
             }
             player.addListener(listener)
@@ -170,7 +172,7 @@ fun PlayerScreen(
                     PlayerView(ctx).apply {
                         useController = true
                         controllerAutoShow = true
-                        resizeMode = if (isVerticalVideo && shortsFillMode) {
+                        resizeMode = if (isVerticalVideo) {
                             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         } else {
                             AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -183,7 +185,7 @@ fun PlayerScreen(
                     if (view.player != player) {
                         view.player = player
                     }
-                    val targetMode = if (isVerticalVideo && shortsFillMode) {
+                    val targetMode = if (isVerticalVideo) {
                         AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     } else {
                         AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -191,7 +193,6 @@ fun PlayerScreen(
                     if (view.resizeMode != targetMode) {
                         view.resizeMode = targetMode
                     }
-                    view.findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                 }
             )
             if (isBuffering) {
@@ -202,7 +203,6 @@ fun PlayerScreen(
             }
             FilledTonalIconButton(
                 onClick = {
-                    isLandscapeFullscreen = false
                     onFullscreenChanged(false)
                 },
                 modifier = Modifier
@@ -229,45 +229,22 @@ fun PlayerScreen(
                 end = 16.dp
             )
     ) {
-        if (stream == null && !state.isExtracting) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(360.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayCircle,
-                        contentDescription = stringResource(R.string.nothing_playing),
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
-                        modifier = Modifier.size(64.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.nothing_playing),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.nothing_playing_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-            return@Column
-        }
-
-        // Compact YouTube-style top search bar + quick Downloads access icon
+        // Top navigation bar: Back to Home + Search + Downloads + Settings (always visible)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            IconButton(
+                onClick = onOpenSearch,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.action_close),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
             Surface(
                 modifier = Modifier
                     .weight(1f)
@@ -321,8 +298,51 @@ fun PlayerScreen(
                     )
                 }
             }
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.size(38.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = stringResource(R.string.tab_settings),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         Spacer(modifier = Modifier.height(10.dp))
+
+        if (stream == null && !state.isExtracting) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(360.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayCircle,
+                        contentDescription = stringResource(R.string.nothing_playing),
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                        modifier = Modifier.size(64.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.nothing_playing),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.nothing_playing_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+            return@Column
+        }
 
         // Video / Audio Stage
         Surface(
@@ -455,9 +475,22 @@ fun PlayerScreen(
                             if (view.player != player) {
                                 view.player = player
                             }
-                            view.findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                         }
                     )
+                    if (!hasFirstFrame && stream != null && stream.thumbnailUrl.isNotBlank()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            ThumbnailImage(
+                                url = stream.thumbnailUrl,
+                                contentDescription = stream.title,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.35f))
+                            )
+                        }
+                    }
                 } else {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
@@ -496,7 +529,6 @@ fun PlayerScreen(
                             .size(36.dp)
                             .clip(CircleShape)
                             .clickable {
-                                isLandscapeFullscreen = true
                                 onFullscreenChanged(true)
                             },
                         shape = CircleShape,
@@ -614,13 +646,11 @@ fun PlayerScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Single sleek horizontal action bar (YouTube-style, zero clutter)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Responsive wrapping action chips bar (zero clipping across EN/HI and all screen widths)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ActionChipPill(
                     icon = if (stream.isAudioOnly) Icons.Rounded.Videocam else Icons.Rounded.Headphones,
@@ -854,44 +884,6 @@ fun PlayerScreen(
 }
 
 @Composable
-private fun ModePill(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-    ) {
-        Row(
-            modifier = Modifier.padding(vertical = 9.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(17.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-@Composable
 private fun ActionChipPill(
     icon: ImageVector,
     label: String,
@@ -908,16 +900,16 @@ private fun ActionChipPill(
         else MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
                 tint = if (selected) MaterialTheme.colorScheme.primary
                 else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Text(
                 text = label,

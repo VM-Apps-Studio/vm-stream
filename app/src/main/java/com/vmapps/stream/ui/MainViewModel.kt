@@ -25,14 +25,12 @@ import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.StreamSearchResult
 import com.vmapps.stream.data.StreamSettings
 import com.vmapps.stream.data.UrlHelper
-import com.vmapps.stream.engine.JsEngineCheck
 import com.vmapps.stream.engine.NewPipeEngine
 import com.vmapps.stream.engine.StreamExtractor
 import com.vmapps.stream.service.PlaybackHolder
 import com.vmapps.stream.service.PlaybackService
 import com.vmapps.stream.update.AppUpdateChecker
 import com.vmapps.stream.update.AppUpdateInfo
-import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,11 +66,6 @@ data class StreamUiState(
     val downloadToastUri: String? = null,
     val downloadToastMime: String? = null,
     val errorMessage: String? = null,
-    val ytDlpVersion: String? = null,
-    val ytDlpChecked: Boolean = false,
-    val quickJsStatus: JsEngineCheck.Status = JsEngineCheck.Status.MISSING,
-    val isUpdatingYtDlp: Boolean = false,
-    val ytDlpStatusMessage: String? = null,
     val isCheckingUpdate: Boolean = false,
     val pendingUpdate: AppUpdateInfo? = null,
     val isDownloadingUpdate: Boolean = false,
@@ -120,7 +113,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         connectMediaSession()
-        refreshEngineInfo()
         observeClientRetries()
         runStartupMaintenance()
         runCatching {
@@ -859,41 +851,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(selectedTab = 0, activeChannel = null, resumeToastText = null)
     }
 
-    fun refreshEngineInfo() {
-        val ctx = getApplication<Application>()
-        viewModelScope.launch {
-            val ver = StreamExtractor.getYtDlpVersion(ctx)
-            val qjs = JsEngineCheck.status(ctx)
-            _uiState.value = _uiState.value.copy(ytDlpVersion = ver, ytDlpChecked = true, quickJsStatus = qjs)
-        }
-    }
-
-    fun updateYtDlp() {
-        val ctx = getApplication<Application>()
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isUpdatingYtDlp = true, ytDlpStatusMessage = null)
-            StreamExtractor.updateYtDlp(ctx)
-                .onSuccess { status ->
-                    val ver = StreamExtractor.getYtDlpVersion(ctx)
-                    val msg = when (status) {
-                        YoutubeDL.UpdateStatus.DONE -> "DONE"
-                        else -> "UP_TO_DATE"
-                    }
-                    _uiState.value = _uiState.value.copy(
-                        isUpdatingYtDlp = false,
-                        ytDlpVersion = ver,
-                        ytDlpChecked = true,
-                        ytDlpStatusMessage = msg
-                    )
-                }
-                .onFailure {
-                    _uiState.value = _uiState.value.copy(
-                        isUpdatingYtDlp = false,
-                        ytDlpStatusMessage = "FAILED"
-                    )
-                }
-        }
-    }
 
     fun setTheme(key: String) = viewModelScope.launch { prefs.setThemeVariant(key) }
     fun setLanguage(code: String) = viewModelScope.launch { prefs.setLanguageCode(code) }

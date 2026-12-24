@@ -28,11 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -160,7 +157,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        val showMini = !inFullscreen && currentStream != null && (uiState.selectedTab != 1 || uiState.activeChannel != null)
+                        val showMini = !inFullscreen && currentStream != null && (uiState.selectedTab != 1 || uiState.activeChannel != null || uiState.showDownloads || uiState.showHistory)
                         var miniProgress by remember { mutableFloatStateOf(0f) }
                         LaunchedEffect(showMini, activePlayer, isPlaying) {
                             while (showMini && activePlayer != null) {
@@ -217,7 +214,6 @@ class MainActivity : ComponentActivity() {
                                     onOpenSettings = { viewModel.selectTab(2) },
                                     onClearHistory = viewModel::clearHistory,
                                     onPlayClipboardVideo = { viewModel.consumeClipboardLink(forceAudioOnly = false) },
-                                    onPlayClipboardAudio = { viewModel.consumeClipboardLink(forceAudioOnly = true) },
                                     onDismissClipboard = viewModel::dismissClipboardLink,
                                     onClipboardError = {
                                         Toast.makeText(
@@ -266,7 +262,6 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onTogglePlay = viewModel::togglePlayPause,
                                     onSeekBy = viewModel::seekBy,
-                                    onStop = viewModel::stopPlayback,
                                     onRetry = viewModel::retryCurrentStream,
                                     onSwitchMode = viewModel::switchMode,
                                     onSwitchQuality = viewModel::switchQuality,
@@ -278,6 +273,7 @@ class MainActivity : ComponentActivity() {
                                     onPlayRelated = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
                                     onOpenSearch = { viewModel.selectTab(0) },
                                     onOpenDownloads = viewModel::openDownloads,
+                                    onOpenSettings = { viewModel.selectTab(2) },
                                     activeDownloadCount = uiState.downloadTasks.count {
                                         it.stage == com.vmapps.stream.data.DownloadStage.QUEUED ||
                                             it.stage == com.vmapps.stream.data.DownloadStage.DOWNLOADING ||
@@ -299,10 +295,7 @@ class MainActivity : ComponentActivity() {
                                         runCatching { folderPickerLauncher.launch(null) }
                                     },
                                     onResetDownloadFolder = viewModel::resetDownloadFolder,
-                                    onUpdateYtDlp = viewModel::updateYtDlp,
                                     onCheckAppUpdate = { viewModel.checkForAppUpdate() },
-                                    onDownloadInstallUpdate = viewModel::downloadOrInstallUpdate,
-                                    onDismissUpdate = viewModel::dismissUpdateDialog,
                                     onBack = { viewModel.selectTab(0) },
                                     contentPadding = contentPadding
                                 )

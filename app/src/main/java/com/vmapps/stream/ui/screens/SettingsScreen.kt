@@ -66,10 +66,7 @@ fun SettingsScreen(
     onSelectClipboardExpiry: (Int) -> Unit,
     onPickDownloadFolder: () -> Unit,
     onResetDownloadFolder: () -> Unit,
-    onUpdateYtDlp: () -> Unit,
     onCheckAppUpdate: () -> Unit,
-    onDownloadInstallUpdate: () -> Unit,
-    onDismissUpdate: () -> Unit,
     onBack: () -> Unit,
     contentPadding: PaddingValues
 ) {
