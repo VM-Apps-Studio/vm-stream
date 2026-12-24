@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -161,7 +161,7 @@ fun ChannelOverlay(
                             .padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(activePlaylistVideos, key = { it.url }) { item ->
+                        itemsIndexed(activePlaylistVideos, key = { idx, item -> "${item.url}_${idx}" }) { _, item ->
                             ChannelVideoRow(item = item, onClick = { onPlayVideo(item.url) })
                         }
                         item { Spacer(modifier = Modifier.height(bottomInset + 12.dp)) }
@@ -241,7 +241,7 @@ fun ChannelOverlay(
                             )
                         }
                     } else {
-                        items(channel.playlists, key = { it.url }) { pl ->
+                        itemsIndexed(channel.playlists, key = { idx, pl -> "${pl.url}_${idx}" }) { _, pl ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -333,7 +333,7 @@ fun ChannelOverlay(
                             )
                         }
                     } else {
-                        items(displayedVideos, key = { it.url }) { item ->
+                        itemsIndexed(displayedVideos, key = { idx, item -> "${item.url}_${idx}" }) { _, item ->
                             ChannelVideoRow(item = item, onClick = { onPlayVideo(item.url) })
                         }
                         if (channel.hasMoreVideos) {

@@ -351,7 +351,7 @@ fun SettingsScreen(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
-                        onClick = { folderPickerLauncher.launch(null) },
+                        onClick = { runCatching { folderPickerLauncher.launch(null) } },
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(text = stringResource(R.string.action_change_folder), maxLines = 1)

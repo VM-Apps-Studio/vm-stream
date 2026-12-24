@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -376,7 +376,7 @@ fun HomeSearchScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)
             ) {
-                items(state.results, key = { it.id }) { item ->
+                itemsIndexed(state.results, key = { idx, item -> "${item.id}_${idx}" }) { _, item ->
                     SearchResultCard(
                         item = item,
                         onPlayVideo = { onPlayVideo(item.url) },
@@ -443,7 +443,7 @@ fun HomeSearchScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)
             ) {
-                items(listItems, key = { it.url }) { saved ->
+                itemsIndexed(listItems, key = { idx, saved -> "${saved.url}_${idx}" }) { _, saved ->
                     SavedItemCard(
                         item = saved,
                         onPlayVideo = { onPlayVideo(saved.url) },

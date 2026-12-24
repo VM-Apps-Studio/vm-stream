@@ -115,7 +115,8 @@ class MainActivity : ComponentActivity() {
                                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             }
                         }
-                        val isVideoActive = uiState.selectedTab == 1 && currentStream != null && !currentStream!!.isAudioOnly
+                        val curStreamForVideo = currentStream
+                        val isVideoActive = uiState.selectedTab == 1 && curStreamForVideo != null && !curStreamForVideo.isAudioOnly
                         val inFullscreen = ((isLandscape && !forceExitLandscape) || isManualFullscreen) && isVideoActive
 
                         LaunchedEffect(inFullscreen) {
@@ -129,7 +130,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        val keepScreenOn = isPlaying && currentStream != null && !currentStream!!.isAudioOnly
+                        val curStreamForWake = currentStream
+                        val keepScreenOn = isPlaying && curStreamForWake != null && !curStreamForWake.isAudioOnly
                         LaunchedEffect(keepScreenOn) {
                             if (keepScreenOn) {
                                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -361,7 +363,7 @@ class MainActivity : ComponentActivity() {
                                         )
                                         if (uiState.downloadToastIsDone && !uiState.downloadToastUri.isNullOrBlank()) {
                                             TextButton(onClick = {
-                                                val u = uiState.downloadToastUri!!
+                                                val u = uiState.downloadToastUri ?: return@TextButton
                                                 val m = uiState.downloadToastMime ?: "video/mp4"
                                                 viewModel.dismissDownloadToast()
                                                 runCatching {
@@ -392,7 +394,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            if (showMini && currentStream != null) {
+                            val miniStream = currentStream
+                            if (showMini && miniStream != null) {
                                 Box(
                                     modifier = Modifier
                                         .align(Alignment.BottomCenter)
@@ -400,7 +403,7 @@ class MainActivity : ComponentActivity() {
                                         .padding(bottom = 10.dp)
                                 ) {
                                     MiniPlayerBar(
-                                        stream = currentStream!!,
+                                        stream = miniStream,
                                         isPlaying = isPlaying,
                                         progressFraction = miniProgress,
                                         onTogglePlay = viewModel::togglePlayPause,
@@ -432,11 +435,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        AppUpdateChecker.resumePendingInstallIfReady(this)
+        runCatching { AppUpdateChecker.resumePendingInstallIfReady(this) }
         window.decorView.post {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-            viewModel.onClipboardUrlDetected(clipText)
+            runCatching {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+                viewModel.onClipboardUrlDetected(clipText)
+            }
         }
     }
 

@@ -65,9 +65,15 @@ object NewPipeDownloader : Downloader() {
 
         val rawStream = if (responseCode in 200..299) conn.inputStream else conn.errorStream
         val body = rawStream?.use { stream ->
+            val bytes = stream.readBytes()
             val encoding = conn.contentEncoding?.lowercase().orEmpty()
-            val decoded = if (encoding == "gzip") GZIPInputStream(stream) else stream
-            decoded.bufferedReader(Charsets.UTF_8).readText()
+            if (encoding == "gzip" && bytes.isNotEmpty()) {
+                runCatching {
+                    GZIPInputStream(bytes.inputStream()).bufferedReader(Charsets.UTF_8).readText()
+                }.getOrElse { String(bytes, Charsets.UTF_8) }
+            } else {
+                String(bytes, Charsets.UTF_8)
+            }
         } ?: ""
 
         val latestUrl = conn.url?.toString() ?: url
