@@ -452,27 +452,46 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+            viewModel.onClipboardUrlDetected(clipText, appAlreadyOpen = true)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
+        runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.removePrimaryClipChangedListener(clipListener)
+        }
         viewModel.saveCurrentProgressNow()
     }
 
     override fun onResume() {
         super.onResume()
         runCatching { AppUpdateChecker.resumePendingInstallIfReady(this) }
+        runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.addPrimaryClipChangedListener(clipListener)
+        }
         window.decorView.post {
             runCatching {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-                viewModel.onClipboardUrlDetected(clipText)
+                viewModel.onClipboardUrlDetected(clipText, appAlreadyOpen = false)
             }
         }
     }
 
     private fun handleIncomingIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_SEND) return
-        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-        val url = UrlHelper.extractFirstUrl(sharedText) ?: return
+        val rawUrl = when (intent?.action) {
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_VIEW -> intent.dataString
+            else -> null
+        } ?: return
+        val url = UrlHelper.extractFirstUrl(rawUrl) ?: return
         viewModel.updateQuery(url)
         viewModel.playUrl(
             url = url,

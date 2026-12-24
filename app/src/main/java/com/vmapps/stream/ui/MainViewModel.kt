@@ -698,7 +698,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(resumeToastText = null)
     }
 
-    fun onClipboardUrlDetected(rawText: String?) {
+    fun onClipboardUrlDetected(rawText: String?, appAlreadyOpen: Boolean = false) {
         val expiryMin = settings.value.clipboardExpiryMinutes
         if (expiryMin <= 0) {
             _uiState.value = _uiState.value.copy(detectedClipboardUrl = null, detectedClipboardHost = "")
@@ -712,17 +712,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         val extracted = UrlHelper.extractFirstUrl(rawText) ?: return
+        // Only detect genuine video/audio platform links or direct media URLs — ignore random web/JSON/APK links
+        if (!UrlHelper.isSupportedMediaUrl(extracted)) return
         if (extracted == lastHandledClipboardUrl) return
         if (extracted == currentStream.value?.sourceUrl) return
         if (_uiState.value.selectedTab != 0) return
-        // Keep the search box clean and empty on app launch/resume.
-        // Users can tap the inline Paste icon inside the search bar whenever they want to paste.
         lastHandledClipboardUrl = extracted
         clipboardDetectedAtMs = now
-        _uiState.value = _uiState.value.copy(
-            detectedClipboardUrl = null,
-            detectedClipboardHost = ""
-        )
+        val host = UrlHelper.hostLabel(extracted)
+        if (appAlreadyOpen) {
+            // App is already open: show sleek badge without overwriting current search text
+            _uiState.value = _uiState.value.copy(
+                detectedClipboardUrl = extracted,
+                detectedClipboardHost = host
+            )
+        } else {
+            // App opened from background/launch: pre-fill supported media link in search bar
+            _uiState.value = _uiState.value.copy(
+                query = extracted,
+                detectedClipboardUrl = extracted,
+                detectedClipboardHost = host
+            )
+        }
     }
 
     fun setCustomDownloadFolder(treeUri: String, label: String) {

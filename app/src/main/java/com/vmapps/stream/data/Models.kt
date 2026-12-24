@@ -136,6 +136,28 @@ object UrlHelper {
             trimmed.startsWith("https://", ignoreCase = true)
     }
 
+    private val SUPPORTED_MEDIA_HOSTS = listOf(
+        "youtube.com", "youtu.be", "youtube-nocookie.com",
+        "soundcloud.com", "instagram.com", "facebook.com", "fb.watch",
+        "x.com", "twitter.com", "reddit.com", "redd.it",
+        "vimeo.com", "jiosaavn.com", "saavn.com",
+        "dailymotion.com", "dai.ly", "twitch.tv", "tiktok.com"
+    )
+    private val MEDIA_EXTENSIONS = listOf(".mp4", ".m3u8", ".webm", ".mkv", ".mov", ".mp3", ".m4a", ".aac", ".opus")
+    private val BLOCKED_EXTENSIONS = listOf(".json", ".apk", ".zip", ".pdf", ".txt", ".xml", ".yml", ".yaml", ".kt", ".js", ".py", ".sh")
+
+    fun isSupportedMediaUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (!isLikelyUrl(trimmed)) return false
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return false
+        val path = (uri.path ?: "").lowercase()
+        if (BLOCKED_EXTENSIONS.any { path.endsWith(it) }) return false
+        val host = (uri.host ?: "").lowercase().removePrefix("www.").removePrefix("m.")
+        if (host.isBlank() || host.contains("githubusercontent.com") || host == "github.com") return false
+        if (MEDIA_EXTENSIONS.any { path.endsWith(it) }) return true
+        return SUPPORTED_MEDIA_HOSTS.any { host == it || host.endsWith(".$it") }
+    }
+
     fun hostLabel(url: String): String {
         val host = runCatching { java.net.URI(url).host.orEmpty() }
             .getOrDefault("")
