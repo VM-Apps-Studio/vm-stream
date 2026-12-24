@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.os.Build
+import android.text.Html
 import android.util.Rational
 import android.view.View
 import androidx.compose.foundation.horizontalScroll
@@ -106,6 +107,7 @@ fun PlayerScreen(
     playbackError: String?,
     inFullscreen: Boolean,
     onVideoOrientationDetected: (Boolean) -> Unit = {},
+    onEnterPip: () -> Unit = {},
     onFullscreenChanged: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
@@ -452,25 +454,17 @@ fun PlayerScreen(
                         modifier = Modifier.size(36.dp)
                     )
                 }
-                if (!state.isExtracting && stream != null && !stream.isAudioOnly && player != null && activity != null) {
+                if (!state.isExtracting && stream != null && !stream.isAudioOnly && player != null) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         Surface(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(8.dp)
-                                .size(34.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
-                                .clickable {
-                                    runCatching {
-                                        val ratio = if (isVerticalVideo) Rational(9, 16) else Rational(16, 9)
-                                        val params = PictureInPictureParams.Builder()
-                                            .setAspectRatio(ratio)
-                                            .build()
-                                        activity.enterPictureInPictureMode(params)
-                                    }
-                                },
+                                .clickable { onEnterPip() },
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.55f)
+                            color = Color.Black.copy(alpha = 0.6f)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
@@ -486,14 +480,14 @@ fun PlayerScreen(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(8.dp)
-                            .size(34.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .clickable {
                                 isLandscapeFullscreen = true
                                 onFullscreenChanged(true)
                             },
                         shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.55f)
+                        color = Color.Black.copy(alpha = 0.6f)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -689,7 +683,7 @@ fun PlayerScreen(
                             )
                             TextButton(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(stream.description.trim()))
+                                    clipboard.setText(AnnotatedString(Html.fromHtml(stream.description, Html.FROM_HTML_MODE_COMPACT).toString().trim()))
                                     Toast.makeText(ctx, copiedMsg, Toast.LENGTH_SHORT).show()
                                 }
                             ) {
@@ -707,7 +701,7 @@ fun PlayerScreen(
                         }
                         SelectionContainer {
                             Text(
-                                text = stream.description.trim(),
+                                text = remember(stream.description) { Html.fromHtml(stream.description, Html.FROM_HTML_MODE_COMPACT).toString().trim() },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = if (descriptionExpanded) 80 else 3,

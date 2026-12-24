@@ -10,6 +10,8 @@ import android.content.res.Configuration
 import android.os.Build
 import android.content.pm.ActivityInfo
 import android.os.Bundle
+import android.util.Rational
+import android.app.PictureInPictureParams
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -213,6 +215,17 @@ class MainActivity : ComponentActivity() {
                                     inFullscreen = inFullscreen,
                                     onVideoOrientationDetected = { vertical ->
                                         isVerticalVideo = vertical
+                                    },
+                                    onEnterPip = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            runCatching {
+                                                val ratio = if (isVerticalVideo) Rational(9, 16) else Rational(16, 9)
+                                                val params = PictureInPictureParams.Builder()
+                                                    .setAspectRatio(ratio)
+                                                    .build()
+                                                enterPictureInPictureMode(params)
+                                            }
+                                        }
                                     },
                                     onFullscreenChanged = { fs ->
                                         isManualFullscreen = fs
