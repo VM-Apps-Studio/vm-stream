@@ -56,7 +56,6 @@ import com.vmapps.stream.data.StreamMode
 import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.MainViewModel
 import com.vmapps.stream.ui.components.FloatingVideoMiniPlayer
-import com.vmapps.stream.ui.components.FloatingVideoMiniPlayer
 import com.vmapps.stream.ui.components.MiniPlayerBar
 import com.vmapps.stream.ui.screens.ChannelOverlay
 import com.vmapps.stream.ui.screens.DownloadsOverlay
@@ -150,7 +149,9 @@ class MainActivity : ComponentActivity() {
                         }
 
                         val curStreamForWake = currentStream
-                        val keepScreenOn = isPlaying && curStreamForWake != null && !curStreamForWake.isAudioOnly
+                        val isVideoFetching = uiState.isExtracting && uiState.activeMode == StreamMode.VIDEO
+                        val isVideoPlayingOrBuffering = curStreamForWake != null && !curStreamForWake.isAudioOnly && (isPlaying || isBuffering)
+                        val keepScreenOn = isVideoFetching || isVideoPlayingOrBuffering
                         LaunchedEffect(keepScreenOn) {
                             if (keepScreenOn) {
                                 window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
