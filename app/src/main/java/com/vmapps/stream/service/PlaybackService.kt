@@ -226,8 +226,8 @@ class PlaybackService : MediaSessionService() {
                 .setUserAgent(ua)
                 .setAllowCrossProtocolRedirects(true)
                 .setDefaultRequestProperties(safeHeaders)
-                .setConnectTimeoutMs(15_000)
-                .setReadTimeoutMs(30_000)
+                .setConnectTimeoutMs(8_000)
+                .setReadTimeoutMs(12_000)
         }
 
         private fun playOnPlayer(exo: ExoPlayer, stream: ResolvedStream, startPositionMs: Long) {

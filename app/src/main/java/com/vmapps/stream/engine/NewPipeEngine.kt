@@ -43,10 +43,28 @@ object NewPipeEngine {
     private val channelVideosHandler = mutableMapOf<String, ListLinkHandler>()
     private val channelNextPage = mutableMapOf<String, Page?>()
 
-    private val streamCache = object : LinkedHashMap<String, StreamInfo>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StreamInfo>?): Boolean =
+    private const val STREAM_CACHE_TTL_MS = 20L * 60L * 1000L // 20 min TTL to avoid expired 403 URLs
+
+    private val streamCache = object : LinkedHashMap<String, Pair<StreamInfo, Long>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<StreamInfo, Long>>?): Boolean =
             size > 8
     }
+
+    private fun getFreshCached(url: String): StreamInfo? = synchronized(streamCache) {
+        val entry = streamCache[url] ?: return@synchronized null
+        if (System.currentTimeMillis() - entry.second > STREAM_CACHE_TTL_MS) {
+            streamCache.remove(url)
+            null
+        } else {
+            entry.first
+        }
+    }
+
+    private fun putCached(url: String, info: StreamInfo) = synchronized(streamCache) {
+        streamCache[url] = info to System.currentTimeMillis()
+    }
+
+    fun hasValidCachedStream(url: String): Boolean = getFreshCached(url.trim()) != null
 
     fun ensureInitialized() {
         if (initialized) return
@@ -141,17 +159,11 @@ object NewPipeEngine {
         val cleanUrl = url.trim()
         runCatching {
             ensureInitialized()
-            val info = if (useCache) {
-                synchronized(streamCache) { streamCache[cleanUrl] }
-            } else {
-                null
-            } ?: run {
+            val info = (if (useCache) getFreshCached(cleanUrl) else null) ?: run {
                 val svc = if (isSoundCloudUrl(cleanUrl)) ServiceList.SoundCloud else ServiceList.YouTube
                 StreamInfo.getInfo(svc, cleanUrl)
             }.also { fetched ->
-                synchronized(streamCache) {
-                    streamCache[cleanUrl] = fetched
-                }
+                putCached(cleanUrl, fetched)
             }
             buildResolvedStream(cleanUrl, info, quality, audioOnly)
         }
@@ -422,13 +434,11 @@ object NewPipeEngine {
         val cleanUrl = url.trim()
         runCatching {
             ensureInitialized()
-            val info = synchronized(streamCache) { streamCache[cleanUrl] } ?: run {
+            val info = getFreshCached(cleanUrl) ?: run {
                 val svc = if (isSoundCloudUrl(cleanUrl)) ServiceList.SoundCloud else ServiceList.YouTube
                 StreamInfo.getInfo(svc, cleanUrl)
             }.also { fetched ->
-                synchronized(streamCache) {
-                    streamCache[cleanUrl] = fetched
-                }
+                putCached(cleanUrl, fetched)
             }
 
             val title = info.name.orEmpty().ifBlank { UrlHelper.hostLabel(cleanUrl) }

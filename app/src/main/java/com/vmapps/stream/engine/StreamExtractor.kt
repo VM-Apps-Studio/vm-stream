@@ -19,6 +19,7 @@ import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -187,12 +188,18 @@ object StreamExtractor {
         // Fast pure-Java NewPipe extraction for YouTube & SoundCloud links
         val isSc = NewPipeEngine.isSoundCloudUrl(cleanUrl)
         if ((isYouTubeUrl(cleanUrl) || isSc) && clientIndex == 0) {
-            val firstTry = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache)
-            if (firstTry.isSuccess) return@withContext firstTry
-            // Retry fresh only when we actually had a stale cached entry
-            if (useCache) {
-                val retryTry = NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache = false)
-                if (retryTry.isSuccess) return@withContext retryTry
+            val hadValidCache = useCache && NewPipeEngine.hasValidCachedStream(cleanUrl)
+            val firstTry = withTimeoutOrNull(8_000L) {
+                NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache)
+            }
+            if (firstTry != null && firstTry.isSuccess) return@withContext firstTry
+            // Retry fresh ONLY if we actually tried a cached entry (avoids double slow wait on new videos)
+            if (hadValidCache) {
+                NewPipeEngine.clearCachedStream(cleanUrl)
+                val retryTry = withTimeoutOrNull(8_000L) {
+                    NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache = false)
+                }
+                if (retryTry != null && retryTry.isSuccess) return@withContext retryTry
             }
         }
 
@@ -221,7 +228,9 @@ object StreamExtractor {
                     addOption("--no-check-certificates")
                     applyRuntimeOptions(context, playerClientArg = clientArg, clearCache = idx > 0)
                 }
-                val response = YoutubeDL.getInstance().execute(request)
+                val response = withTimeoutOrNull(14_000L) {
+                    YoutubeDL.getInstance().execute(request)
+                } ?: error("Stream lookup timed out")
                 val jsonLine = response.out.lineSequence()
                     .map { it.trim() }
                     .lastOrNull { it.startsWith("{") }
