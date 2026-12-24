@@ -150,4 +150,6 @@
     <string name="action_cancel_download">Cancel</string>
     <string name="history_item_removed">Removed from history</string>
     <string name="action_undo">Undo</string>
+    <string name="action_save">Save</string>
+    <string name="action_saved">Saved</string>
 </resources>

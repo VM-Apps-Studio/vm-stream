@@ -193,9 +193,9 @@ object UrlHelper {
     fun formatViews(views: Long): String {
         if (views < 0L) return ""
         return when {
-            views >= 1_000_000_000L -> String.format("%.1fB", views / 1_000_000_000.0)
-            views >= 1_000_000L -> String.format("%.1fM", views / 1_000_000.0)
-            views >= 1_000L -> String.format("%.1fK", views / 1_000.0)
+            views >= 1_000_000_000L -> String.format("%.1f", views / 1_000_000_000.0).removeSuffix(".0") + "B"
+            views >= 1_000_000L -> String.format("%.1f", views / 1_000_000.0).removeSuffix(".0") + "M"
+            views >= 1_000L -> String.format("%.1f", views / 1_000.0).removeSuffix(".0") + "K"
             else -> views.toString()
         }
     }

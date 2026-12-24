@@ -53,6 +53,7 @@ class UrlHelperTest {
 
         assertEquals("1.2M", UrlHelper.formatViews(1_200_000L))
         assertEquals("79.3K", UrlHelper.formatViews(79_300L))
+        assertEquals("713K", UrlHelper.formatViews(713_000L))
         assertEquals("", UrlHelper.formatViews(-1L))
 
         assertEquals("1.5 MB", UrlHelper.formatBytes(1_572_864L))
