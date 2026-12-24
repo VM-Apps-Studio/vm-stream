@@ -715,13 +715,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (extracted == lastHandledClipboardUrl) return
         if (extracted == currentStream.value?.sourceUrl) return
         if (_uiState.value.selectedTab != 0) return
+        // Keep the search box clean and empty on app launch/resume.
+        // Users can tap the inline Paste icon inside the search bar whenever they want to paste.
         lastHandledClipboardUrl = extracted
         clipboardDetectedAtMs = now
         _uiState.value = _uiState.value.copy(
-            query = extracted,
-            detectedClipboardUrl = extracted,
-            detectedClipboardHost = UrlHelper.hostLabel(extracted),
-            focusSearchTick = _uiState.value.focusSearchTick + 1
+            detectedClipboardUrl = null,
+            detectedClipboardHost = ""
         )
     }
 

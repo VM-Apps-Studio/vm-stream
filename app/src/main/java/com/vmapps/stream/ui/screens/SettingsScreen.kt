@@ -23,11 +23,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -324,23 +325,24 @@ fun SettingsScreen(
             color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                InfoRow(
-                    label = stringResource(R.string.download_folder_label),
-                    value = settings.customDownloadFolderLabel.ifBlank { stringResource(R.string.download_folder_default) }
+                SettingsActionRow(
+                    icon = Icons.Rounded.FolderOpen,
+                    title = stringResource(R.string.action_change_folder),
+                    subtitle = settings.customDownloadFolderLabel.ifBlank { stringResource(R.string.download_folder_default) },
+                    isBusy = false,
+                    onClick = onPickDownloadFolder
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = onPickDownloadFolder,
-                        modifier = Modifier.weight(1f)
+                if (settings.customDownloadTreeUri.isNotBlank()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
                     ) {
-                        Text(text = stringResource(R.string.action_change_folder), maxLines = 1)
-                    }
-                    if (settings.customDownloadTreeUri.isNotBlank()) {
-                        TextButton(
-                            onClick = onResetDownloadFolder,
-                            modifier = Modifier.align(Alignment.CenterVertically)
-                        ) {
-                            Text(text = stringResource(R.string.action_reset_default), maxLines = 1)
+                        TextButton(onClick = onResetDownloadFolder) {
+                            Text(
+                                text = stringResource(R.string.action_reset_default),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }
@@ -372,22 +374,14 @@ fun SettingsScreen(
                     label = stringResource(R.string.quickjs_label),
                     value = qjsText
                 )
-                FilledTonalButton(
-                    onClick = onUpdateYtDlp,
-                    enabled = !state.isUpdatingYtDlp,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (state.isUpdatingYtDlp) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.ytdlp_updating))
-                    } else {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_update_ytdlp))
-                    }
-                }
+                SettingsActionRow(
+                    icon = Icons.Rounded.Refresh,
+                    title = if (state.isUpdatingYtDlp) stringResource(R.string.ytdlp_updating)
+                    else stringResource(R.string.action_update_ytdlp),
+                    subtitle = null,
+                    isBusy = state.isUpdatingYtDlp,
+                    onClick = onUpdateYtDlp
+                )
                 state.ytDlpStatusMessage?.let { code ->
                     val text = when (code) {
                         "DONE", "UP_TO_DATE" -> stringResource(R.string.ytdlp_updated)
@@ -415,22 +409,14 @@ fun SettingsScreen(
                     label = stringResource(R.string.version_label),
                     value = stringResource(R.string.version_format, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
                 )
-                FilledTonalButton(
-                    onClick = onCheckAppUpdate,
-                    enabled = !state.isCheckingUpdate,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (state.isCheckingUpdate) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.update_checking))
-                    } else {
-                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_check_update))
-                    }
-                }
+                SettingsActionRow(
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = if (state.isCheckingUpdate) stringResource(R.string.update_checking)
+                    else stringResource(R.string.action_check_update),
+                    subtitle = null,
+                    isBusy = state.isCheckingUpdate,
+                    onClick = onCheckAppUpdate
+                )
                 state.updateMessage?.let { code ->
                     val text = when (code) {
                         "LATEST" -> stringResource(R.string.update_up_to_date)
@@ -581,5 +567,81 @@ private fun SwitchRow(
         }
         Spacer(modifier = Modifier.width(12.dp))
         VmSlimSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String?,
+    isBusy: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = !isBusy, onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (!isBusy) {
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }
