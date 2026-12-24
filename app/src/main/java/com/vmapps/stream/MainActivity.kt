@@ -75,6 +75,21 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private val folderPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+            if (uri != null) {
+                runCatching {
+                    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    contentResolver.takePersistableUriPermission(uri, flags)
+                }
+                val label = uri.lastPathSegment
+                    ?.substringAfterLast(':')
+                    ?.takeIf { it.isNotBlank() }
+                    ?: uri.toString()
+                viewModel.setCustomDownloadFolder(uri.toString(), label)
+            }
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -230,10 +245,12 @@ class MainActivity : ComponentActivity() {
                                     onToggleBackgroundAudio = viewModel::setBackgroundAudio,
                                     onToggleAudioOnlyDefault = viewModel::setAudioOnlyDefault,
                                     onSelectClipboardExpiry = viewModel::setClipboardExpiryMinutes,
-                                    onSetCustomDownloadFolder = viewModel::setCustomDownloadFolder,
+                                    onPickDownloadFolder = {
+                                        runCatching { folderPickerLauncher.launch(null) }
+                                    },
                                     onResetDownloadFolder = viewModel::resetDownloadFolder,
                                     onUpdateYtDlp = viewModel::updateYtDlp,
-                                    onCheckAppUpdate = viewModel::checkForAppUpdate,
+                                    onCheckAppUpdate = { viewModel.checkForAppUpdate() },
                                     onDownloadInstallUpdate = viewModel::downloadOrInstallUpdate,
                                     onDismissUpdate = viewModel::dismissUpdateDialog,
                                     onBack = { viewModel.selectTab(0) },

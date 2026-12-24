@@ -1,9 +1,5 @@
 package com.vmapps.stream.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -68,7 +64,7 @@ fun SettingsScreen(
     onToggleBackgroundAudio: (Boolean) -> Unit,
     onToggleAudioOnlyDefault: (Boolean) -> Unit,
     onSelectClipboardExpiry: (Int) -> Unit,
-    onSetCustomDownloadFolder: (String, String) -> Unit,
+    onPickDownloadFolder: () -> Unit,
     onResetDownloadFolder: () -> Unit,
     onUpdateYtDlp: () -> Unit,
     onCheckAppUpdate: () -> Unit,
@@ -77,23 +73,6 @@ fun SettingsScreen(
     onBack: () -> Unit,
     contentPadding: PaddingValues
 ) {
-    val context = LocalContext.current
-    val folderPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocumentTree()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            runCatching {
-                val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                context.contentResolver.takePersistableUriPermission(uri, flags)
-            }
-            val label = uri.lastPathSegment
-                ?.substringAfterLast(':')
-                ?.takeIf { it.isNotBlank() }
-                ?: uri.toString()
-            onSetCustomDownloadFolder(uri.toString(), label)
-        }
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -351,7 +330,7 @@ fun SettingsScreen(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(
-                        onClick = { runCatching { folderPickerLauncher.launch(null) } },
+                        onClick = onPickDownloadFolder,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(text = stringResource(R.string.action_change_folder), maxLines = 1)
