@@ -623,7 +623,6 @@ private fun SearchResultCard(
                 modifier = Modifier
                     .width(108.dp)
                     .height(62.dp)
-                    .clip(RoundedCornerShape(12.dp))
             ) {
                 ThumbnailImage(
                     url = item.thumbnailUrl,
@@ -704,7 +703,6 @@ private fun SavedItemCard(
                 modifier = Modifier
                     .width(96.dp)
                     .height(54.dp)
-                    .clip(RoundedCornerShape(10.dp))
             ) {
                 ThumbnailImage(
                     url = item.thumbnailUrl,

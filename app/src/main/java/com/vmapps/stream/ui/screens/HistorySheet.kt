@@ -289,7 +289,6 @@ private fun HistoryVideoRow(
                 modifier = Modifier
                     .width(108.dp)
                     .height(62.dp)
-                    .clip(RoundedCornerShape(10.dp))
             ) {
                 ThumbnailImage(
                     url = item.thumbnailUrl,

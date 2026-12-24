@@ -128,7 +128,6 @@ fun MiniPlayerBar(
                     modifier = Modifier
                         .width(72.dp)
                         .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(8.dp))
                         .background(
                             if (stream.thumbnailUrl.isNotBlank() && !stream.isAudioOnly) Color.Black
                             else MaterialTheme.colorScheme.primaryContainer

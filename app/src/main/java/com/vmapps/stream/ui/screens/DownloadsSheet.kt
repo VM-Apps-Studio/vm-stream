@@ -521,7 +521,6 @@ private fun ActiveDownloadCard(
                     modifier = Modifier
                         .width(76.dp)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(8.dp))
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -738,7 +737,6 @@ private fun CompletedDownloadCard(
                 modifier = Modifier
                     .width(76.dp)
                     .height(48.dp)
-                    .clip(RoundedCornerShape(8.dp))
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {

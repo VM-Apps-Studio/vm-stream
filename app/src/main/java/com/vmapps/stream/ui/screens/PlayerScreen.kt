@@ -73,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -245,20 +246,22 @@ fun PlayerScreen(
         return
     }
 
+    val detailsScrollState = rememberScrollState()
+    var relatedChannelOnly by remember(stream?.sourceUrl) { mutableStateOf(false) }
+    LaunchedEffect(stream?.sourceUrl) {
+        detailsScrollState.scrollTo(0)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                top = contentPadding.calculateTopPadding() + 12.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
-                start = 16.dp,
-                end = 16.dp
-            )
+            .padding(top = contentPadding.calculateTopPadding() + 8.dp)
     ) {
         // Top navigation bar: Back to Home + Search + Downloads + Settings (always visible)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -403,7 +406,7 @@ fun PlayerScreen(
                     }
                 } else Modifier
             ),
-            shape = RoundedCornerShape(10.dp),
+            shape = RectangleShape,
             color = Color.Black
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -613,6 +616,18 @@ fun PlayerScreen(
             }
         }
 
+        // Scrollable content below the pinned video stage
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(detailsScrollState)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 24.dp
+                )
+        ) {
         playbackError?.let { err ->
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
@@ -903,15 +918,77 @@ fun PlayerScreen(
             }
 
             if (stream.relatedItems.isNotEmpty()) {
+                val channelName = stream.uploader.trim()
+                val hasChannelItems = channelName.isNotBlank() &&
+                    stream.relatedItems.any { it.uploader.equals(channelName, ignoreCase = true) }
+                val displayedRelated = if (relatedChannelOnly && hasChannelItems) {
+                    stream.relatedItems.filter { it.uploader.equals(channelName, ignoreCase = true) }
+                } else {
+                    stream.relatedItems
+                }
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = stringResource(R.string.related_videos),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
+                if (hasChannelItems) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { relatedChannelOnly = false },
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (!relatedChannelOnly) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.filter_all),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (!relatedChannelOnly) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (!relatedChannelOnly) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { relatedChannelOnly = true },
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (relatedChannelOnly) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.filter_from_channel, channelName),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (relatedChannelOnly) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (relatedChannelOnly) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    stream.relatedItems.forEach { item ->
+                    displayedRelated.forEach { item ->
                         val isItemLoading = state.isExtracting && state.loadingUrl == item.url
                         Surface(
                             modifier = Modifier
@@ -932,7 +1009,6 @@ fun PlayerScreen(
                                     modifier = Modifier
                                         .width(120.dp)
                                         .aspectRatio(16f / 9f)
-                                        .clip(RoundedCornerShape(10.dp))
                                         .background(Color.Black)
                                 ) {
                                     ThumbnailImage(
@@ -994,6 +1070,7 @@ fun PlayerScreen(
                 }
             }
         }
+        }
     }
 
     if (showQualityDialog && stream != null) {
@@ -1048,7 +1125,8 @@ private fun ActionChipPill(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
+                .height(40.dp)
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -1092,7 +1170,8 @@ private fun PlaybackSegmentButton(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 8.dp),
+                .height(38.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {

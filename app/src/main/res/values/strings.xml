@@ -138,6 +138,7 @@
     <string name="action_clear_selection">Clear all</string>
     <string name="action_delete">Delete</string>
     <string name="filter_all">All</string>
+    <string name="filter_from_channel">From %1$s</string>
     <string name="delete_download_title">Remove download?</string>
     <string name="delete_selected_title">Delete %1$d items?</string>
     <string name="delete_selected_desc">Selected entries will be removed from the list.</string>

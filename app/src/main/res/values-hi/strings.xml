@@ -138,6 +138,7 @@
     <string name="action_clear_selection">चयन हटाएं</string>
     <string name="action_delete">हटाएं</string>
     <string name="filter_all">सभी</string>
+    <string name="filter_from_channel">%1$s से</string>
     <string name="delete_download_title">डाउनलोड हटाएं?</string>
     <string name="delete_selected_title">%1$d आइटम हटाएं?</string>
     <string name="delete_selected_desc">चुने हुए आइटम लिस्ट से हट जाएंगे।</string>
