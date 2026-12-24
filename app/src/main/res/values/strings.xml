@@ -152,4 +152,18 @@
     <string name="download_folder_default">Downloads/VM Stream</string>
     <string name="action_change_folder">Change folder</string>
     <string name="action_reset_default">Reset default</string>
+    <string name="download_paused">Paused</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_select">Select</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_clear_selection">Clear all</string>
+    <string name="action_delete">Delete</string>
+    <string name="filter_all">All</string>
+    <string name="delete_download_title">Remove download?</string>
+    <string name="delete_selected_title">Delete %1$d items?</string>
+    <string name="delete_selected_desc">Selected entries will be removed from the list.</string>
+    <string name="clear_downloads_title">Clear completed?</string>
+    <string name="clear_downloads_desc">All %1$d entries will be removed from the list.</string>
+    <string name="delete_file_from_device">Also delete file from phone storage</string>
 </resources>

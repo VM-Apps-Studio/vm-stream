@@ -152,4 +152,18 @@
     <string name="download_folder_default">Downloads/VM Stream</string>
     <string name="action_change_folder">फ़ोल्डर बदलें</string>
     <string name="action_reset_default">डिफ़ॉल्ट रखें</string>
+    <string name="download_paused">रुका हुआ</string>
+    <string name="action_pause">रोकें</string>
+    <string name="action_resume">फिर शुरू करें</string>
+    <string name="action_select">चुनें</string>
+    <string name="action_select_all">सभी चुनें</string>
+    <string name="action_clear_selection">चयन हटाएं</string>
+    <string name="action_delete">हटाएं</string>
+    <string name="filter_all">सभी</string>
+    <string name="delete_download_title">डाउनलोड हटाएं?</string>
+    <string name="delete_selected_title">%1$d आइटम हटाएं?</string>
+    <string name="delete_selected_desc">चुने हुए आइटम लिस्ट से हट जाएंगे।</string>
+    <string name="clear_downloads_title">पूरी लिस्ट साफ करें?</string>
+    <string name="clear_downloads_desc">सभी %1$d आइटम लिस्ट से हट जाएंगे।</string>
+    <string name="delete_file_from_device">फ़ोन स्टोरेज से असली फ़ाइल भी मिटाएं</string>
 </resources>

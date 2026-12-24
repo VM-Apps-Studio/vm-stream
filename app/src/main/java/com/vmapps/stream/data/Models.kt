@@ -33,6 +33,7 @@ enum class DownloadOption(
 enum class DownloadStage {
     QUEUED,
     DOWNLOADING,
+    PAUSED,
     MUXING,
     DONE,
     FAILED,

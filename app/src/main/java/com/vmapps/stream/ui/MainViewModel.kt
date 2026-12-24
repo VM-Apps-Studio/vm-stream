@@ -465,21 +465,79 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun removeDownloadTask(taskId: String) {
+    fun pauseDownload(taskId: String) {
         downloadJobs.remove(taskId)?.cancel()
         val ctx = getApplication<Application>()
         _uiState.value.downloadTasks.firstOrNull { it.id == taskId }?.let { t ->
             DownloadNotificationHelper.cancel(ctx, t.notificationId)
+        }
+        updateTask(taskId) {
+            it.copy(stage = DownloadStage.PAUSED, speedBytesPerSec = 0L)
+        }
+    }
+
+    fun resumeDownload(taskId: String) {
+        val task = _uiState.value.downloadTasks.firstOrNull { it.id == taskId } ?: return
+        val updated = task.copy(
+            stage = DownloadStage.DOWNLOADING,
+            errorMessage = null
+        )
+        updateTask(taskId) { updated }
+        launchDownloadTask(updated)
+    }
+
+    fun removeDownloadTask(taskId: String, deleteLocalFile: Boolean = false) {
+        downloadJobs.remove(taskId)?.cancel()
+        val ctx = getApplication<Application>()
+        val target = _uiState.value.downloadTasks.firstOrNull { it.id == taskId }
+        target?.let { t ->
+            DownloadNotificationHelper.cancel(ctx, t.notificationId)
+            if (deleteLocalFile && !t.savedUri.isNullOrBlank()) {
+                deleteLocalDownloadedFile(ctx, t.savedUri)
+            }
         }
         _uiState.value = _uiState.value.copy(
             downloadTasks = _uiState.value.downloadTasks.filterNot { it.id == taskId }
         )
     }
 
-    fun clearCompletedDownloads() {
+    fun removeDownloadTasks(taskIds: Set<String>, deleteLocalFile: Boolean = false) {
+        if (taskIds.isEmpty()) return
+        val ctx = getApplication<Application>()
+        _uiState.value.downloadTasks.filter { it.id in taskIds }.forEach { t ->
+            downloadJobs.remove(t.id)?.cancel()
+            DownloadNotificationHelper.cancel(ctx, t.notificationId)
+            if (deleteLocalFile && !t.savedUri.isNullOrBlank()) {
+                deleteLocalDownloadedFile(ctx, t.savedUri)
+            }
+        }
+        _uiState.value = _uiState.value.copy(
+            downloadTasks = _uiState.value.downloadTasks.filterNot { it.id in taskIds }
+        )
+    }
+
+    fun clearCompletedDownloads(deleteLocalFile: Boolean = false) {
+        val ctx = getApplication<Application>()
+        if (deleteLocalFile) {
+            _uiState.value.downloadTasks
+                .filter { it.stage == DownloadStage.DONE && !it.savedUri.isNullOrBlank() }
+                .forEach { t -> deleteLocalDownloadedFile(ctx, t.savedUri) }
+        }
         _uiState.value = _uiState.value.copy(
             downloadTasks = _uiState.value.downloadTasks.filterNot { it.stage == DownloadStage.DONE }
         )
+    }
+
+    private fun deleteLocalDownloadedFile(ctx: Application, uriString: String?) {
+        if (uriString.isNullOrBlank()) return
+        runCatching {
+            val uri = android.net.Uri.parse(uriString)
+            if (uri.scheme == "content") {
+                runCatching { ctx.contentResolver.delete(uri, null, null) }
+            } else if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+                java.io.File(uri.path!!).delete()
+            }
+        }
     }
 
     private fun updateTask(taskId: String, transform: (DownloadTask) -> DownloadTask) {

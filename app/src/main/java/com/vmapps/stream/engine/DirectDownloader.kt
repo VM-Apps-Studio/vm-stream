@@ -55,6 +55,7 @@ object DirectDownloader {
         titleHint: String,
         option: DownloadOption,
         customTreeUri: String = "",
+        convertToMp3: Boolean = false,
         onProgress: (DownloadProgressUpdate) -> Unit
     ): Result<SavedDownload> = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
@@ -67,16 +68,30 @@ object DirectDownloader {
 
             if (option.isAudio) {
                 val ext = target.audioExt.ifBlank { "m4a" }
-                val mime = if (ext == "mp3") "audio/mpeg" else "audio/mp4"
-                val outFile = File(tempDir, "${safeTitle}_${option.audioBitrateK}k.$ext")
-                downloadFile(target.audioUrl, outFile) { done, total, speed ->
-                    val pct = if (total > 0) ((done * 100L) / total).toInt().coerceIn(0, 99) else 0
+                val rawFile = File(tempDir, "${safeTitle}_${option.audioBitrateK}k.$ext")
+                downloadFile(target.audioUrl, rawFile) { done, total, speed ->
+                    val pct = if (total > 0) ((done * 100L) / total).toInt().coerceIn(0, 95) else 0
                     onProgress(DownloadProgressUpdate(pct, done, total, speed, DownloadStage.DOWNLOADING))
                 }
-                if (!outFile.exists() || outFile.length() == 0L) {
+                if (!rawFile.exists() || rawFile.length() == 0L) {
                     error("Audio download produced empty file")
                 }
-                val saved = saveToPublicDownloads(appCtx, outFile, mime, target.qualityTag, customTreeUri)
+                var finalFile = rawFile
+                var finalMime = if (ext == "mp3") "audio/mpeg" else "audio/mp4"
+                var finalTag = "${option.label} · ${ext.uppercase()}"
+                if (convertToMp3 && ext != "mp3") {
+                    onProgress(
+                        DownloadProgressUpdate(96, rawFile.length(), rawFile.length(), 0L, DownloadStage.MUXING)
+                    )
+                    val mp3Out = File(tempDir, "${safeTitle}_${option.audioBitrateK}k.mp3")
+                    val converted = convertAudioToMp3Local(appCtx, rawFile, mp3Out, option.audioBitrateK)
+                    if (converted && mp3Out.exists() && mp3Out.length() > 1_000L) {
+                        finalFile = mp3Out
+                        finalMime = "audio/mpeg"
+                        finalTag = "${option.label} · MP3"
+                    }
+                }
+                val saved = saveToPublicDownloads(appCtx, finalFile, finalMime, finalTag, customTreeUri)
                 onProgress(
                     DownloadProgressUpdate(100, saved.sizeBytes, saved.sizeBytes, 0L, DownloadStage.DONE)
                 )
@@ -456,5 +471,42 @@ object DirectDownloader {
             .trim()
             .take(70)
         return cleaned.ifBlank { "VM_Stream_${System.currentTimeMillis()}" }
+    }
+
+    private fun convertAudioToMp3Local(
+        context: Context,
+        inputFile: File,
+        outputFile: File,
+        bitrateK: Int
+    ): Boolean {
+        return runCatching {
+            val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+            val pkgRoot = File(context.noBackupFilesDir, "youtubedl-android/packages/ffmpeg")
+            val candidates = listOf(
+                File(pkgRoot, "usr/bin/ffmpeg"),
+                File(nativeDir, "libffmpeg.so")
+            )
+            val bin = candidates.firstOrNull { it.exists() && it.canExecute() }
+                ?: candidates.firstOrNull { it.exists() }
+                ?: return false
+            val pb = ProcessBuilder(
+                bin.absolutePath,
+                "-y",
+                "-i", inputFile.absolutePath,
+                "-vn",
+                "-codec:a", "libmp3lame",
+                "-b:a", "${bitrateK}k",
+                outputFile.absolutePath
+            )
+            val libPaths = listOf(
+                File(pkgRoot, "usr/lib").absolutePath,
+                nativeDir.absolutePath
+            ).joinToString(":")
+            pb.environment()["LD_LIBRARY_PATH"] = libPaths
+            pb.redirectErrorStream(true)
+            val proc = pb.start()
+            proc.inputStream.bufferedReader().use { it.readText() }
+            proc.waitFor() == 0 && outputFile.exists() && outputFile.length() > 1_000L
+        }.getOrDefault(false)
     }
 }

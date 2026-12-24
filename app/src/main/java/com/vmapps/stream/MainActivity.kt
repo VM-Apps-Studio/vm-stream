@@ -254,6 +254,12 @@ class MainActivity : ComponentActivity() {
                                     onStartDownload = { opt, mp3 -> currentStream?.let { s -> viewModel.startDownload(s, opt, mp3) } },
                                     onPlayRelated = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
                                     onOpenSearch = { viewModel.selectTab(0) },
+                                    onOpenDownloads = viewModel::openDownloads,
+                                    activeDownloadCount = uiState.downloadTasks.count {
+                                        it.stage == com.vmapps.stream.data.DownloadStage.QUEUED ||
+                                            it.stage == com.vmapps.stream.data.DownloadStage.DOWNLOADING ||
+                                            it.stage == com.vmapps.stream.data.DownloadStage.MUXING
+                                    },
                                     onOpenChannel = { url, name -> viewModel.openChannel(url, name) },
                                     contentPadding = contentPadding
                                 )
@@ -319,9 +325,12 @@ class MainActivity : ComponentActivity() {
                                     tasks = uiState.downloadTasks,
                                     bottomInset = if (showMini) 84.dp else 16.dp,
                                     onClose = viewModel::closeDownloads,
+                                    onPauseTask = viewModel::pauseDownload,
+                                    onResumeTask = viewModel::resumeDownload,
                                     onCancelTask = viewModel::cancelDownload,
                                     onRetryTask = viewModel::retryDownload,
                                     onRemoveTask = viewModel::removeDownloadTask,
+                                    onRemoveTasks = viewModel::removeDownloadTasks,
                                     onClearCompleted = viewModel::clearCompletedDownloads
                                 )
                             }
