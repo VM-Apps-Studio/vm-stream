@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity() {
             val isBuffering by viewModel.isBuffering.collectAsState()
             var isManualFullscreen by remember { mutableStateOf(false) }
             var forceExitLandscape by remember { mutableStateOf(false) }
+            var isVerticalVideo by remember { mutableStateOf(false) }
             val activePlayer by viewModel.activePlayer.collectAsState()
             val playbackError by viewModel.playbackError.collectAsState()
             val history by viewModel.history.collectAsState()
@@ -133,7 +134,7 @@ class MainActivity : ComponentActivity() {
                         }
                         val curStreamForVideo = currentStream
                         val isVideoActive = uiState.selectedTab == 1 && curStreamForVideo != null && !curStreamForVideo.isAudioOnly
-                        val inFullscreen = ((isLandscape && !forceExitLandscape) || isManualFullscreen) && isVideoActive
+                        val inFullscreen = ((isLandscape && !forceExitLandscape && !isVerticalVideo) || isManualFullscreen) && isVideoActive
 
                         LaunchedEffect(inFullscreen) {
                             val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -210,13 +211,20 @@ class MainActivity : ComponentActivity() {
                                     isBuffering = isBuffering,
                                     playbackError = playbackError,
                                     inFullscreen = inFullscreen,
+                                    onVideoOrientationDetected = { vertical ->
+                                        isVerticalVideo = vertical
+                                    },
                                     onFullscreenChanged = { fs ->
                                         isManualFullscreen = fs
                                         if (fs) {
                                             forceExitLandscape = false
-                                            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                            requestedOrientation = if (isVerticalVideo) {
+                                                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                            } else {
+                                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                            }
                                         } else {
-                                            forceExitLandscape = true
+                                            forceExitLandscape = !isVerticalVideo
                                             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                                         }
                                     },

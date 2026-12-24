@@ -81,6 +81,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.common.VideoSize
+import androidx.media3.common.Player
 import com.vmapps.stream.R
 import com.vmapps.stream.data.DownloadOption
 import com.vmapps.stream.data.ResolvedStream
@@ -99,6 +104,7 @@ fun PlayerScreen(
     isBuffering: Boolean,
     playbackError: String?,
     inFullscreen: Boolean,
+    onVideoOrientationDetected: (Boolean) -> Unit = {},
     onFullscreenChanged: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
@@ -118,6 +124,33 @@ fun PlayerScreen(
 ) {
     val activity = LocalContext.current.findActivity()
     var isLandscapeFullscreen by remember { mutableStateOf(false) }
+    val urlLooksShort = remember(stream?.sourceUrl) {
+        val u = stream?.sourceUrl?.lowercase().orEmpty()
+        u.contains("/shorts/") || u.contains("/reel/") || u.contains("/reels/") || u.contains("tiktok.com")
+    }
+    var isVerticalVideo by remember(stream?.sourceUrl) { mutableStateOf(urlLooksShort) }
+    LaunchedEffect(isVerticalVideo) {
+        onVideoOrientationDetected(isVerticalVideo)
+    }
+    DisposableEffect(player, stream?.sourceUrl) {
+        if (player != null) {
+            val currentSize = player.videoSize
+            if (currentSize.width > 0 && currentSize.height > 0) {
+                isVerticalVideo = currentSize.height > currentSize.width
+            }
+            val listener = object : Player.Listener {
+                override fun onVideoSizeChanged(videoSize: VideoSize) {
+                    if (videoSize.width > 0 && videoSize.height > 0) {
+                        isVerticalVideo = videoSize.height > videoSize.width
+                    }
+                }
+            }
+            player.addListener(listener)
+            onDispose { player.removeListener(listener) }
+        } else {
+            onDispose { }
+        }
+    }
     var showDownloadDialog by remember { mutableStateOf(false) }
     var showQualityDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
@@ -136,12 +169,25 @@ fun PlayerScreen(
                     PlayerView(ctx).apply {
                         useController = true
                         controllerAutoShow = true
+                        resizeMode = if (isVerticalVideo) {
+                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        } else {
+                            AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
                         this.player = player
                     }
                 },
                 update = { view ->
                     if (view.player != player) {
                         view.player = player
+                    }
+                    val targetMode = if (isVerticalVideo) {
+                        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    } else {
+                        AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    }
+                    if (view.resizeMode != targetMode) {
+                        view.resizeMode = targetMode
                     }
                 }
             )
@@ -248,9 +294,15 @@ fun PlayerScreen(
 
         // Video / Audio Stage
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f),
+            modifier = if (isVerticalVideo && stream != null && !stream.isAudioOnly) {
+                Modifier
+                    .fillMaxWidth()
+                    .height(420.dp)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+            },
             shape = RoundedCornerShape(10.dp),
             color = Color.Black
         ) {
