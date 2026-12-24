@@ -55,7 +55,8 @@ data class DownloadTask(
     val savedFileName: String? = null,
     val mimeType: String = if (option.isAudio) "audio/mp4" else "video/mp4",
     val errorMessage: String? = null,
-    val notificationId: Int = 0
+    val notificationId: Int = 0,
+    val preferMp3: Boolean = false
 )
 
 enum class SearchPlatform(val label: String) {

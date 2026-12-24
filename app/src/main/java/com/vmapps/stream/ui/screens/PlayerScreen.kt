@@ -118,7 +118,7 @@ fun PlayerScreen(
     onToggleFavorite: () -> Unit,
     onSetSpeed: (Float) -> Unit,
     onSetSleepTimer: (Int) -> Unit,
-    onStartDownload: (DownloadOption) -> Unit,
+    onStartDownload: (DownloadOption, Boolean) -> Unit,
     onPlayRelated: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenChannel: (String, String) -> Unit,
@@ -925,33 +925,55 @@ fun PlayerScreen(
     }
 
     if (showDownloadDialog && stream != null) {
+        var preferMp3 by remember { mutableStateOf(false) }
+        val estSize: (DownloadOption) -> String = { opt ->
+            val dur = stream.durationSec
+            if (dur <= 0L) "" else {
+                val kbps = when (opt) {
+                    DownloadOption.VIDEO_4K -> 14_000L
+                    DownloadOption.VIDEO_2K -> 8_000L
+                    DownloadOption.VIDEO_1080 -> 4_200L
+                    DownloadOption.VIDEO_720 -> 2_200L
+                    DownloadOption.VIDEO_480 -> 1_100L
+                    DownloadOption.VIDEO_360 -> 650L
+                    DownloadOption.AUDIO_320 -> if (preferMp3) 320L else 192L
+                    DownloadOption.AUDIO_192 -> 192L
+                    DownloadOption.AUDIO_128 -> 128L
+                }
+                val estBytes = (dur * kbps * 1000L) / 8L
+                "~${UrlHelper.formatBytes(estBytes)}"
+            }
+        }
         AlertDialog(
             onDismissRequest = { showDownloadDialog = false },
             title = { Text(stringResource(R.string.download_dialog_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = stringResource(R.string.download_video_mp4),
                         style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     DownloadOption.entries.filter { !it.isAudio }.chunked(3).forEach { rowOpts ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             rowOpts.forEach { opt ->
+                                val sz = estSize(opt)
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .clickable {
                                             showDownloadDialog = false
-                                            onStartDownload(opt)
+                                            onStartDownload(opt, false)
                                         },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh
                                 ) {
-                                    Box(
-                                        modifier = Modifier.padding(vertical = 9.dp),
-                                        contentAlignment = Alignment.Center
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
                                             text = opt.label,
@@ -959,33 +981,77 @@ fun PlayerScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
+                                        if (sz.isNotBlank()) {
+                                            Text(
+                                                text = sz,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.download_audio_mp3),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.download_audio_mp3),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Row(modifier = Modifier.padding(2.dp)) {
+                                listOf(false to "M4A", true to "MP3").forEach { (isMp3, lbl) ->
+                                    val active = preferMp3 == isMp3
+                                    Surface(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { preferMp3 = isMp3 },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (active) MaterialTheme.colorScheme.primaryContainer
+                                        else Color.Transparent
+                                    ) {
+                                        Text(
+                                            text = lbl,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (active) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         DownloadOption.entries.filter { it.isAudio }.forEach { opt ->
+                            val sz = estSize(opt)
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         showDownloadDialog = false
-                                        onStartDownload(opt)
+                                        onStartDownload(opt, preferMp3)
                                     },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
-                                Box(
-                                    modifier = Modifier.padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center
+                                Column(
+                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
                                         text = opt.label,
@@ -993,6 +1059,14 @@ fun PlayerScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1
                                     )
+                                    if (sz.isNotBlank()) {
+                                        Text(
+                                            text = sz,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }

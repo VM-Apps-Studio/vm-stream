@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity() {
                                     onToggleFavorite = { currentStream?.let(viewModel::toggleFavorite) },
                                     onSetSpeed = viewModel::setPlaybackSpeed,
                                     onSetSleepTimer = viewModel::setSleepTimer,
-                                    onStartDownload = { opt -> currentStream?.let { s -> viewModel.startDownload(s, opt) } },
+                                    onStartDownload = { opt, mp3 -> currentStream?.let { s -> viewModel.startDownload(s, opt, mp3) } },
                                     onPlayRelated = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
                                     onOpenSearch = { viewModel.selectTab(0) },
                                     onOpenChannel = { url, name -> viewModel.openChannel(url, name) },

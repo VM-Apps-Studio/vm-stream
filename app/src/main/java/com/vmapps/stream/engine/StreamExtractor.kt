@@ -243,10 +243,12 @@ object StreamExtractor {
         titleHint: String,
         option: DownloadOption,
         customTreeUri: String = "",
+        preferMp3: Boolean = false,
         onProgress: (DownloadProgressUpdate) -> Unit
     ): Result<SavedDownload> = withContext(Dispatchers.IO) {
         val cleanUrl = url.trim()
-        val canUseNewPipe = isYouTubeUrl(cleanUrl) || NewPipeEngine.isSoundCloudUrl(cleanUrl)
+        val forceMp3ViaYtDlp = option.isAudio && preferMp3
+        val canUseNewPipe = !forceMp3ViaYtDlp && (isYouTubeUrl(cleanUrl) || NewPipeEngine.isSoundCloudUrl(cleanUrl))
         if (canUseNewPipe) {
             val npRes = DirectDownloader.downloadViaNewPipe(
                 context = context,

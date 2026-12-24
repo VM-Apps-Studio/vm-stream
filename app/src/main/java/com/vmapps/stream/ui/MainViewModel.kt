@@ -412,18 +412,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    fun startDownload(stream: ResolvedStream, option: DownloadOption) {
+    fun startDownload(stream: ResolvedStream, option: DownloadOption, preferMp3: Boolean = false) {
         val taskId = UUID.randomUUID().toString()
         val notifId = notifIdSeq.incrementAndGet()
+        val tag = if (option.isAudio) {
+            "${option.label} · ${if (preferMp3) "MP3" else "M4A"}"
+        } else {
+            option.label
+        }
         val task = DownloadTask(
             id = taskId,
             title = stream.title.ifBlank { UrlHelper.hostLabel(stream.sourceUrl) },
             sourceUrl = stream.sourceUrl,
             thumbnailUrl = stream.thumbnailUrl,
             option = option,
-            qualityTag = option.label,
+            qualityTag = tag,
             stage = DownloadStage.DOWNLOADING,
-            notificationId = notifId
+            notificationId = notifId,
+            preferMp3 = preferMp3
         )
         _uiState.value = _uiState.value.copy(
             downloadTasks = listOf(task) + _uiState.value.downloadTasks,
@@ -499,7 +505,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 url = task.sourceUrl,
                 titleHint = task.title,
                 option = task.option,
-                customTreeUri = settings.value.customDownloadTreeUri
+                customTreeUri = settings.value.customDownloadTreeUri,
+                preferMp3 = task.preferMp3
             ) { progress ->
                 updateTask(task.id) { cur ->
                     cur.copy(

@@ -51,7 +51,7 @@
     <string name="action_download">Download</string>
     <string name="download_dialog_title">Download quality</string>
     <string name="download_video_mp4">Video (MP4)</string>
-    <string name="download_audio_mp3">Audio (MP3)</string>
+    <string name="download_audio_mp3">Audio</string>
     <string name="download_started">Downloading…</string>
     <string name="download_done">Saved to Downloads/VM Stream</string>
     <string name="download_failed">Download failed</string>
