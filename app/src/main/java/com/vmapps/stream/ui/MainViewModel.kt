@@ -47,6 +47,7 @@ data class StreamUiState(
     val query: String = "",
     val searchPlatform: SearchPlatform = SearchPlatform.YOUTUBE,
     val results: List<StreamSearchResult> = emptyList(),
+    val searchSuggestions: List<String> = emptyList(),
     val isSearching: Boolean = false,
     val isExtracting: Boolean = false,
     val hasSearched: Boolean = false,
@@ -164,13 +165,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(selectedTab = index, errorMessage = null)
     }
 
+    private var suggestionJob: Job? = null
+
     fun updateQuery(text: String) {
+        val trimmed = text.trim()
+        suggestionJob?.cancel()
+        if (trimmed.length < 2 || UrlHelper.isLikelyUrl(trimmed)) {
+            _uiState.value = _uiState.value.copy(
+                query = text,
+                searchSuggestions = emptyList(),
+                errorMessage = null
+            )
+            return
+        }
         _uiState.value = _uiState.value.copy(query = text, errorMessage = null)
+        val ctx = getApplication<Application>()
+        val isSc = _uiState.value.searchPlatform == SearchPlatform.SOUNDCLOUD
+        suggestionJob = viewModelScope.launch {
+            delay(250L)
+            val list = NewPipeEngine.getSearchSuggestions(ctx, trimmed, isSoundCloud = isSc)
+            if (_uiState.value.query.trim() == trimmed) {
+                _uiState.value = _uiState.value.copy(searchSuggestions = list)
+            }
+        }
     }
 
     fun submitQueryOrLink(rawInput: String = _uiState.value.query) {
+        suggestionJob?.cancel()
         val input = rawInput.trim()
         if (input.isBlank()) return
+        _uiState.value = _uiState.value.copy(searchSuggestions = emptyList())
         val extractedUrl = UrlHelper.extractFirstUrl(input)
         if (extractedUrl != null && UrlHelper.isLikelyUrl(extractedUrl)) {
             playUrl(extractedUrl, forceAudioOnly = settings.value.audioOnlyDefault)
@@ -181,7 +205,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectSearchPlatform(platform: SearchPlatform) {
         if (_uiState.value.searchPlatform == platform) return
-        _uiState.value = _uiState.value.copy(searchPlatform = platform, results = emptyList(), errorMessage = null)
+        suggestionJob?.cancel()
+        _uiState.value = _uiState.value.copy(searchPlatform = platform, results = emptyList(), searchSuggestions = emptyList(), errorMessage = null)
         val q = _uiState.value.query.trim()
         if (q.isNotBlank() && !UrlHelper.isLikelyUrl(q)) {
             searchYouTube(q)

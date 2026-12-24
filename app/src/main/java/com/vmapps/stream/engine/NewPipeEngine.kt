@@ -524,6 +524,23 @@ object NewPipeEngine {
         }
     }
 
+    suspend fun getSearchSuggestions(
+        context: Context,
+        query: String,
+        isSoundCloud: Boolean
+    ): List<String> = withContext(Dispatchers.IO) {
+        val clean = query.trim()
+        if (clean.length < 2) return@withContext emptyList()
+        runCatching {
+            ensureInit(context)
+            val svc = if (isSoundCloud) ServiceList.SoundCloud else ServiceList.YouTube
+            svc.suggestionExtractor.suggestionList(clean)
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(8)
+        }.getOrDefault(emptyList())
+    }
+
     private fun pickBestVideoOnly(streams: List<VideoStream>, maxHeight: Int): VideoStream? {
         val valid = streams.filter {
             it.isVideoOnly && !it.content.isNullOrBlank() && it.content.startsWith("http")
