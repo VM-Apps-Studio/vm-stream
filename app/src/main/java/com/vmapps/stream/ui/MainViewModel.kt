@@ -332,7 +332,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        val isAudio = task.option.isAudioOnly
+        val isAudio = task.option.isAudio
         val resolved = ResolvedStream(
             sourceUrl = uriStr,
             title = task.title,

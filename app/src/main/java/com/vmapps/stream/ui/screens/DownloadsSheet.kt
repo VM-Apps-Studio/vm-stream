@@ -709,15 +709,6 @@ private fun CompletedDownloadCard(
                         onToggleSelect()
                     } else {
                         onPlayLocal()
-                        return@combinedClickable
-                        val uriStr = task.savedUri ?: return@combinedClickable
-                        runCatching {
-                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(Uri.parse(uriStr), task.mimeType)
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            context.startActivity(intent)
-                        }
                     }
                 },
                 onLongClick = onLongPress
