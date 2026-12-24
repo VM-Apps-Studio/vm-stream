@@ -3,6 +3,10 @@ package com.vmapps.stream.ui.screens
 import android.os.Build
 import android.text.Html
 import android.view.View
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +55,6 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -128,6 +131,7 @@ fun PlayerScreen(
     }
     var isVerticalVideo by remember(stream?.sourceUrl) { mutableStateOf(urlLooksShort) }
     var hasFirstFrame by remember(stream?.sourceUrl, player) { mutableStateOf(false) }
+    var controlsVisible by remember(stream?.sourceUrl, inFullscreen) { mutableStateOf(true) }
     LaunchedEffect(isVerticalVideo) {
         onVideoOrientationDetected(isVerticalVideo)
     }
@@ -172,6 +176,12 @@ fun PlayerScreen(
                     PlayerView(ctx).apply {
                         useController = true
                         controllerAutoShow = true
+                        controllerShowTimeoutMs = 3000
+                        setControllerVisibilityListener(
+                            PlayerView.ControllerVisibilityListener { visibility ->
+                                controlsVisible = (visibility == View.VISIBLE)
+                            }
+                        )
                         resizeMode = if (isVerticalVideo) {
                             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         } else {
@@ -201,18 +211,31 @@ fun PlayerScreen(
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
-            FilledTonalIconButton(
-                onClick = {
-                    onFullscreenChanged(false)
-                },
+            AnimatedVisibility(
+                visible = controlsVisible,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(220)),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(16.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.FullscreenExit,
-                    contentDescription = stringResource(R.string.action_fullscreen)
-                )
+                Surface(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .clickable { onFullscreenChanged(false) },
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.55f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.FullscreenExit,
+                            contentDescription = stringResource(R.string.action_fullscreen),
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
         }
         return
@@ -467,6 +490,12 @@ fun PlayerScreen(
                             PlayerView(ctx).apply {
                                 useController = true
                                 controllerAutoShow = true
+                                controllerShowTimeoutMs = 3000
+                                setControllerVisibilityListener(
+                                    PlayerView.ControllerVisibilityListener { visibility ->
+                                        controlsVisible = (visibility == View.VISIBLE)
+                                    }
+                                )
                                 this.player = player
                                 findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                             }
@@ -502,45 +531,57 @@ fun PlayerScreen(
                 }
                 if (!state.isExtracting && stream != null && !stream.isAudioOnly && player != null) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        Surface(
+                        AnimatedVisibility(
+                            visible = controlsVisible,
+                            enter = fadeIn(tween(180)),
+                            exit = fadeOut(tween(220)),
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(8.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onEnterPip() },
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.55f)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PictureInPictureAlt,
+                                        contentDescription = stringResource(R.string.action_pip),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = controlsVisible,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(220)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier
                                 .size(36.dp)
                                 .clip(CircleShape)
-                                .clickable { onEnterPip() },
+                                .clickable { onFullscreenChanged(true) },
                             shape = CircleShape,
-                            color = Color.Black.copy(alpha = 0.6f)
+                            color = Color.Black.copy(alpha = 0.55f)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.PictureInPictureAlt,
-                                    contentDescription = stringResource(R.string.action_pip),
+                                    imageVector = Icons.Rounded.OpenInFull,
+                                    contentDescription = stringResource(R.string.action_fullscreen),
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                        }
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .clickable {
-                                onFullscreenChanged(true)
-                            },
-                        shape = CircleShape,
-                        color = Color.Black.copy(alpha = 0.6f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.OpenInFull,
-                                contentDescription = stringResource(R.string.action_fullscreen),
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
                         }
                     }
                 }
