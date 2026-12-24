@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -120,6 +122,7 @@ fun PlayerScreen(
     onOpenSearch: () -> Unit,
     onOpenDownloads: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onMinimize: () -> Unit = {},
     activeDownloadCount: Int = 0,
     onOpenChannel: (String, String) -> Unit,
     contentPadding: PaddingValues
@@ -366,9 +369,9 @@ fun PlayerScreen(
             return@Column
         }
 
-        // Video / Audio Stage
+        // Video / Audio Stage (swipe down on video to shrink into floating mini-player)
         Surface(
-            modifier = if (isVerticalVideo && stream != null && !stream.isAudioOnly) {
+            modifier = (if (isVerticalVideo && stream != null && !stream.isAudioOnly) {
                 Modifier
                     .fillMaxWidth()
                     .height(420.dp)
@@ -376,7 +379,28 @@ fun PlayerScreen(
                 Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-            },
+            }).then(
+                if (stream != null && !stream.isAudioOnly) {
+                    Modifier.pointerInput(stream.sourceUrl) {
+                        var totalDownDrag = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { totalDownDrag = 0f },
+                            onDragEnd = {
+                                if (totalDownDrag > 140f) {
+                                    onMinimize()
+                                }
+                                totalDownDrag = 0f
+                            },
+                            onDragCancel = { totalDownDrag = 0f },
+                            onVerticalDrag = { _, dragAmount ->
+                                if (dragAmount > 0f) {
+                                    totalDownDrag += dragAmount
+                                }
+                            }
+                        )
+                    }
+                } else Modifier
+            ),
             shape = RoundedCornerShape(10.dp),
             color = Color.Black
         ) {

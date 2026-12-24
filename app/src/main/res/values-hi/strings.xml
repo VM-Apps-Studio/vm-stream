@@ -144,4 +144,10 @@
     <string name="clear_downloads_title">पूरी लिस्ट साफ करें?</string>
     <string name="clear_downloads_desc">सभी %1$d आइटम लिस्ट से हट जाएंगे।</string>
     <string name="delete_file_from_device">फ़ोन स्टोरेज से असली फ़ाइल भी मिटाएं</string>
+    <string name="cancel_download_title">डाउनलोड रद्द करें?</string>
+    <string name="cancel_download_msg">इस डाउनलोड की प्रगति रोक दी जाएगी।</string>
+    <string name="action_keep">जारी रखें</string>
+    <string name="action_cancel_download">रद्द करें</string>
+    <string name="history_item_removed">हिस्ट्री से हटाया गया</string>
+    <string name="action_undo">वापस लाएँ</string>
 </resources>

@@ -144,4 +144,10 @@
     <string name="clear_downloads_title">Clear completed?</string>
     <string name="clear_downloads_desc">All %1$d entries will be removed from the list.</string>
     <string name="delete_file_from_device">Also delete file from phone storage</string>
+    <string name="cancel_download_title">Cancel download?</string>
+    <string name="cancel_download_msg">Progress on this download will be stopped.</string>
+    <string name="action_keep">Keep</string>
+    <string name="action_cancel_download">Cancel</string>
+    <string name="history_item_removed">Removed from history</string>
+    <string name="action_undo">Undo</string>
 </resources>

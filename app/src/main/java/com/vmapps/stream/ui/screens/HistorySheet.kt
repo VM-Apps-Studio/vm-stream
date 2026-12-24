@@ -34,11 +34,13 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +69,15 @@ fun HistoryOverlay(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var pendingUndoUrl by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pendingUndoUrl) {
+        val url = pendingUndoUrl ?: return@LaunchedEffect
+        delay(3500L)
+        if (pendingUndoUrl == url) {
+            pendingUndoUrl = null
+            onRemoveHistory(url)
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -79,7 +90,10 @@ fun HistoryOverlay(
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onClose) {
+                IconButton(onClick = {
+                    pendingUndoUrl?.let { u -> pendingUndoUrl = null; onRemoveHistory(u) }
+                    onClose()
+                }) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = stringResource(R.string.action_close)
@@ -161,7 +175,8 @@ fun HistoryOverlay(
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(itemsList, key = { "${selectedTab}_${it.url}" }) { item ->
+                    val visibleItems = if (selectedTab == 0 && pendingUndoUrl != null) itemsList.filterNot { it.url == pendingUndoUrl } else itemsList
+                    items(visibleItems, key = { "${selectedTab}_${it.url}" }) { item ->
                         HistoryVideoRow(
                             item = item,
                             onPlayVideo = {
@@ -173,9 +188,49 @@ fun HistoryOverlay(
                                 onPlayAudio(item.url)
                             },
                             onRemove = {
-                                if (selectedTab == 0) onRemoveHistory(item.url)
-                                else onToggleFavorite(item)
+                                if (selectedTab == 0) {
+                                    pendingUndoUrl?.let { prev -> onRemoveHistory(prev) }
+                                    pendingUndoUrl = item.url
+                                } else {
+                                    onToggleFavorite(item)
+                                }
                             }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (pendingUndoUrl != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 16.dp, end = 16.dp, bottom = bottomInset + 12.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.history_item_removed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.inverseOnSurface
+                    )
+                    TextButton(onClick = { pendingUndoUrl = null }) {
+                        Text(
+                            text = stringResource(R.string.action_undo),
+                            color = MaterialTheme.colorScheme.inversePrimary
                         )
                     }
                 }

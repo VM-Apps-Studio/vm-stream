@@ -55,6 +55,8 @@ import androidx.core.content.ContextCompat
 import com.vmapps.stream.data.StreamMode
 import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.MainViewModel
+import com.vmapps.stream.ui.components.FloatingVideoMiniPlayer
+import com.vmapps.stream.ui.components.FloatingVideoMiniPlayer
 import com.vmapps.stream.ui.components.MiniPlayerBar
 import com.vmapps.stream.ui.screens.ChannelOverlay
 import com.vmapps.stream.ui.screens.DownloadsOverlay
@@ -190,7 +192,8 @@ class MainActivity : ComponentActivity() {
                                 uiState.selectedTab != 0 -> viewModel.selectTab(0)
                             }
                         }
-                        val bottomInset = if (showMini) 92.dp else 20.dp
+                        val showAudioBar = showMini && (currentStream?.isAudioOnly == true || activePlayer == null)
+                        val bottomInset = if (showAudioBar) 92.dp else 20.dp
                         val contentPadding = PaddingValues(top = 8.dp, bottom = bottomInset)
 
                         Box(
@@ -274,6 +277,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSearch = { viewModel.selectTab(0) },
                                     onOpenDownloads = viewModel::openDownloads,
                                     onOpenSettings = { viewModel.selectTab(2) },
+                                    onMinimize = { viewModel.selectTab(0) },
                                     activeDownloadCount = uiState.downloadTasks.count {
                                         it.stage == com.vmapps.stream.data.DownloadStage.QUEUED ||
                                             it.stage == com.vmapps.stream.data.DownloadStage.DOWNLOADING ||
@@ -459,15 +463,12 @@ class MainActivity : ComponentActivity() {
                             }
 
                             val miniStream = currentStream
+                            val miniPlayer = activePlayer
                             if (showMini && miniStream != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .navigationBarsPadding()
-                                        .padding(bottom = 10.dp)
-                                ) {
-                                    MiniPlayerBar(
-                                        stream = miniStream,
+                                if (!miniStream.isAudioOnly && miniPlayer != null) {
+                                    FloatingVideoMiniPlayer(
+                                        player = miniPlayer,
+                                        isVerticalVideo = isVerticalVideo,
                                         isPlaying = isPlaying,
                                         progressFraction = miniProgress,
                                         onTogglePlay = viewModel::togglePlayPause,
@@ -475,8 +476,30 @@ class MainActivity : ComponentActivity() {
                                             viewModel.closeChannel()
                                             viewModel.selectTab(1)
                                         },
-                                        onStop = viewModel::stopPlayback
+                                        onStop = viewModel::stopPlayback,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .navigationBarsPadding()
                                     )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .navigationBarsPadding()
+                                            .padding(bottom = 10.dp)
+                                    ) {
+                                        MiniPlayerBar(
+                                            stream = miniStream,
+                                            isPlaying = isPlaying,
+                                            progressFraction = miniProgress,
+                                            onTogglePlay = viewModel::togglePlayPause,
+                                            onOpen = {
+                                                viewModel.closeChannel()
+                                                viewModel.selectTab(1)
+                                            },
+                                            onStop = viewModel::stopPlayback
+                                        )
+                                    }
                                 }
                             }
 

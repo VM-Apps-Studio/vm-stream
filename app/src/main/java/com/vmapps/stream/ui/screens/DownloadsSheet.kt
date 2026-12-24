@@ -96,6 +96,7 @@ fun DownloadsOverlay(
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
 
     var pendingDeleteTask by remember { mutableStateOf<DownloadTask?>(null) }
+    var pendingCancelTask by remember { mutableStateOf<DownloadTask?>(null) }
     var showBulkDeleteDialog by remember { mutableStateOf(false) }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var deleteLocalFile by remember { mutableStateOf(false) }
@@ -326,9 +327,12 @@ fun DownloadsOverlay(
                                 task = task,
                                 onPause = { onPauseTask(task.id) },
                                 onResume = { onResumeTask(task.id) },
-                                onCancel = { onCancelTask(task.id) },
+                                onCancel = { pendingCancelTask = task },
                                 onRetry = { onRetryTask(task) },
-                                onRemove = { onRemoveTask(task.id, false) }
+                                onRemove = {
+                                    deleteLocalFile = false
+                                    pendingDeleteTask = task
+                                }
                             )
                         }
                     }
@@ -351,6 +355,35 @@ fun DownloadsOverlay(
                 val delFile = deleteLocalFile
                 pendingDeleteTask = null
                 onRemoveTask(id, delFile)
+            }
+        )
+    }
+
+    pendingCancelTask?.let { task ->
+        AlertDialog(
+            onDismissRequest = { pendingCancelTask = null },
+            title = { Text(stringResource(R.string.cancel_download_title)) },
+            text = {
+                Text("${task.title}\n\n${stringResource(R.string.cancel_download_msg)}")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val id = task.id
+                        pendingCancelTask = null
+                        onCancelTask(id)
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_cancel_download),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCancelTask = null }) {
+                    Text(stringResource(R.string.action_keep))
+                }
             }
         )
     }
