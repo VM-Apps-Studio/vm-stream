@@ -56,10 +56,13 @@ object DirectDownloader {
         option: DownloadOption,
         customTreeUri: String = "",
         convertToMp3: Boolean = false,
+        taskId: String = "",
         onProgress: (DownloadProgressUpdate) -> Unit
     ): Result<SavedDownload> = withContext(Dispatchers.IO) {
         val appCtx = context.applicationContext
-        val tempDir = File(appCtx.cacheDir, "vm_dl_${UUID.randomUUID()}").apply { mkdirs() }
+        val dirKey = taskId.ifBlank { UUID.randomUUID().toString() }
+        val tempDir = File(appCtx.cacheDir, "vm_dl_$dirKey").apply { mkdirs() }
+        var shouldDeleteTemp = true
         try {
             val target = NewPipeEngine.resolveDownloadTarget(sourceUrl, option)
                 .getOrElse { return@withContext Result.failure(it) }
@@ -176,10 +179,16 @@ object DirectDownloader {
                 DownloadProgressUpdate(100, saved.sizeBytes, saved.sizeBytes, 0L, DownloadStage.DONE)
             )
             Result.success(saved)
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            // Keep partial downloaded bytes so Resume continues from where it stopped
+            shouldDeleteTemp = false
+            throw ce
         } catch (t: Throwable) {
             Result.failure(t)
         } finally {
-            runCatching { tempDir.deleteRecursively() }
+            if (shouldDeleteTemp) {
+                runCatching { tempDir.deleteRecursively() }
+            }
         }
     }
 
@@ -204,14 +213,20 @@ object DirectDownloader {
         val totalLength = fetchContentLength(urlStr)
         val useChunked = totalLength > CHUNK_SIZE && "googlevideo.com" in urlStr.lowercase()
 
-        var downloaded = 0L
+        val existingBytes = if (dest.exists() && dest.length() > 0L) dest.length() else 0L
+        if (totalLength > 0L && existingBytes >= totalLength) {
+            onBytes(totalLength, totalLength, 0L)
+            return
+        }
+        val canResume = existingBytes > 0L && totalLength > existingBytes
+        var downloaded = if (canResume) existingBytes else 0L
         var lastReportTime = System.currentTimeMillis()
-        var lastReportBytes = 0L
+        var lastReportBytes = downloaded
         var currentSpeed = 0L
 
-        FileOutputStream(dest).use { out ->
+        FileOutputStream(dest, canResume).use { out ->
             if (useChunked) {
-                var start = 0L
+                var start = if (canResume) existingBytes else 0L
                 while (start < totalLength) {
                     ctx.ensureActive()
                     val end = (start + CHUNK_SIZE - 1L).coerceAtMost(totalLength - 1L)
@@ -245,7 +260,10 @@ object DirectDownloader {
                     start = end + 1L
                 }
             } else {
-                val conn = openConnection(urlStr)
+                val conn = openConnection(
+                    urlStr,
+                    range = if (canResume) "bytes=$existingBytes-" else null
+                )
                 try {
                     val code = conn.responseCode
                     if (code !in 200..299) {

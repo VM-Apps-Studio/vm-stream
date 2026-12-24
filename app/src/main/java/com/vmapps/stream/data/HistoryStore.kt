@@ -125,10 +125,80 @@ class HistoryStore(context: Context) {
         prefs.edit().putString(key, arr.toString()).apply()
     }
 
+    fun loadDownloads(): List<DownloadTask> {
+        val raw = prefs.getString(KEY_DOWNLOADS, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "").takeIf { it.isNotBlank() } ?: continue
+                    val optName = o.optString("option", DownloadOption.VIDEO_720.name)
+                    val option = runCatching { DownloadOption.valueOf(optName) }
+                        .getOrDefault(DownloadOption.VIDEO_720)
+                    val stageName = o.optString("stage", DownloadStage.DONE.name)
+                    val rawStage = runCatching { DownloadStage.valueOf(stageName) }
+                        .getOrDefault(DownloadStage.PAUSED)
+                    val safeStage = when (rawStage) {
+                        DownloadStage.QUEUED, DownloadStage.DOWNLOADING, DownloadStage.MUXING -> DownloadStage.PAUSED
+                        else -> rawStage
+                    }
+                    add(
+                        DownloadTask(
+                            id = id,
+                            title = o.optString("title", ""),
+                            sourceUrl = o.optString("sourceUrl", ""),
+                            thumbnailUrl = o.optString("thumbnailUrl", ""),
+                            option = option,
+                            qualityTag = o.optString("qualityTag", option.label),
+                            stage = safeStage,
+                            progressPct = o.optInt("progressPct", 0),
+                            downloadedBytes = o.optLong("downloadedBytes", 0L),
+                            totalBytes = o.optLong("totalBytes", -1L),
+                            savedUri = o.optString("savedUri", "").takeIf { it.isNotBlank() },
+                            savedFileName = o.optString("savedFileName", "").takeIf { it.isNotBlank() },
+                            mimeType = o.optString("mimeType", if (option.isAudio) "audio/mp4" else "video/mp4"),
+                            errorMessage = o.optString("errorMessage", "").takeIf { it.isNotBlank() },
+                            notificationId = o.optInt("notificationId", 0),
+                            preferMp3 = o.optBoolean("preferMp3", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveDownloads(list: List<DownloadTask>) {
+        val arr = JSONArray()
+        list.take(200).forEach { t ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", t.id)
+                    put("title", t.title)
+                    put("sourceUrl", t.sourceUrl)
+                    put("thumbnailUrl", t.thumbnailUrl)
+                    put("option", t.option.name)
+                    put("qualityTag", t.qualityTag)
+                    put("stage", t.stage.name)
+                    put("progressPct", t.progressPct)
+                    put("downloadedBytes", t.downloadedBytes)
+                    put("totalBytes", t.totalBytes)
+                    put("savedUri", t.savedUri.orEmpty())
+                    put("savedFileName", t.savedFileName.orEmpty())
+                    put("mimeType", t.mimeType)
+                    put("errorMessage", t.errorMessage.orEmpty())
+                    put("notificationId", t.notificationId)
+                    put("preferMp3", t.preferMp3)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_DOWNLOADS, arr.toString()).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "vm_stream_library"
         private const val KEY_HISTORY = "recent_history"
         private const val KEY_FAVORITES = "favorites"
-
+        private const val KEY_DOWNLOADS = "downloads_history"
     }
 }

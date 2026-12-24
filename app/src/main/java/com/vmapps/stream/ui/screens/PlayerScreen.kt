@@ -1,9 +1,6 @@
 package com.vmapps.stream.ui.screens
 
-import android.app.Activity
 import android.app.PictureInPictureParams
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.text.Html
@@ -54,7 +51,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.FilledTonalIconButton
@@ -127,7 +123,6 @@ fun PlayerScreen(
     onOpenChannel: (String, String) -> Unit,
     contentPadding: PaddingValues
 ) {
-    val activity = LocalContext.current.findActivity()
     var isLandscapeFullscreen by remember { mutableStateOf(false) }
     val urlLooksShort = remember(stream?.sourceUrl) {
         val u = stream?.sourceUrl?.lowercase().orEmpty()
@@ -826,290 +821,34 @@ fun PlayerScreen(
     }
 
     if (showQualityDialog && stream != null) {
-        AlertDialog(
-            onDismissRequest = { showQualityDialog = false },
-            title = { Text(stringResource(R.string.quality_label)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        StreamQuality.AUTO to R.string.quality_auto,
-                        StreamQuality.Q1080 to R.string.quality_1080,
-                        StreamQuality.Q720 to R.string.quality_720,
-                        StreamQuality.Q480 to R.string.quality_480,
-                        StreamQuality.Q360 to R.string.quality_360
-                    ).forEach { (q, labelRes) ->
-                        val selected = state.activeQuality == q
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    showQualityDialog = false
-                                    onSwitchQuality(q)
-                                },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = stringResource(labelRes),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showQualityDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            }
+        PlayerQualityDialog(
+            state = state,
+            onDismiss = { showQualityDialog = false },
+            onSelectQuality = onSwitchQuality
         )
     }
 
     if (showSpeedDialog && stream != null) {
-        AlertDialog(
-            onDismissRequest = { showSpeedDialog = false },
-            title = { Text(stringResource(R.string.speed_label)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0.75f to "0.75×", 1.0f to "1×", 1.25f to "1.25×", 1.5f to "1.5×", 2.0f to "2×").forEach { (spd, lbl) ->
-                        val selected = state.playbackSpeed == spd
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    showSpeedDialog = false
-                                    onSetSpeed(spd)
-                                },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = lbl,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSpeedDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            }
+        PlayerSpeedDialog(
+            state = state,
+            onDismiss = { showSpeedDialog = false },
+            onSelectSpeed = onSetSpeed
         )
     }
 
     if (showSleepDialog && stream != null) {
-        AlertDialog(
-            onDismissRequest = { showSleepDialog = false },
-            title = { Text(stringResource(R.string.sleep_timer_label)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        0 to stringResource(R.string.sleep_off),
-                        15 to "15m",
-                        30 to "30m",
-                        60 to "60m"
-                    ).forEach { (mins, lbl) ->
-                        val selected = state.sleepMinutes == mins
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable {
-                                    showSleepDialog = false
-                                    onSetSleepTimer(mins)
-                                },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Text(
-                                text = lbl,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSleepDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            }
+        PlayerSleepDialog(
+            state = state,
+            onDismiss = { showSleepDialog = false },
+            onSelectSleepTimer = onSetSleepTimer
         )
     }
 
     if (showDownloadDialog && stream != null) {
-        var preferMp3 by remember { mutableStateOf(false) }
-        val estSize: (DownloadOption) -> String = { opt ->
-            val dur = stream.durationSec
-            if (dur <= 0L) "" else {
-                val kbps = when (opt) {
-                    DownloadOption.VIDEO_4K -> 14_000L
-                    DownloadOption.VIDEO_2K -> 8_000L
-                    DownloadOption.VIDEO_1080 -> 4_200L
-                    DownloadOption.VIDEO_720 -> 2_200L
-                    DownloadOption.VIDEO_480 -> 1_100L
-                    DownloadOption.VIDEO_360 -> 650L
-                    DownloadOption.AUDIO_320 -> if (preferMp3) 320L else 192L
-                    DownloadOption.AUDIO_192 -> 192L
-                    DownloadOption.AUDIO_128 -> 128L
-                }
-                val estBytes = (dur * kbps * 1000L) / 8L
-                "~${UrlHelper.formatBytes(estBytes)}"
-            }
-        }
-        AlertDialog(
-            onDismissRequest = { showDownloadDialog = false },
-            title = { Text(stringResource(R.string.download_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(R.string.download_video_mp4),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    DownloadOption.entries.filter { !it.isAudio }.chunked(3).forEach { rowOpts ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            rowOpts.forEach { opt ->
-                                val sz = estSize(opt)
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable {
-                                            showDownloadDialog = false
-                                            onStartDownload(opt, false)
-                                        },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = opt.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                        if (sz.isNotBlank()) {
-                                            Text(
-                                                text = sz,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.download_audio_mp3),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh
-                        ) {
-                            Row(modifier = Modifier.padding(2.dp)) {
-                                listOf(false to "M4A", true to "MP3").forEach { (isMp3, lbl) ->
-                                    val active = preferMp3 == isMp3
-                                    Surface(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { preferMp3 = isMp3 },
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (active) MaterialTheme.colorScheme.primaryContainer
-                                        else Color.Transparent
-                                    ) {
-                                        Text(
-                                            text = lbl,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (active) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DownloadOption.entries.filter { it.isAudio }.forEach { opt ->
-                            val sz = estSize(opt)
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        showDownloadDialog = false
-                                        onStartDownload(opt, preferMp3)
-                                    },
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = opt.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                    if (sz.isNotBlank()) {
-                                        Text(
-                                            text = sz,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDownloadDialog = false }) {
-                    Text(stringResource(R.string.action_close))
-                }
-            }
+        PlayerDownloadDialog(
+            stream = stream,
+            onDismiss = { showDownloadDialog = false },
+            onStartDownload = onStartDownload
         )
     }
 }
@@ -1192,8 +931,3 @@ private fun ActionChipPill(
     }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}

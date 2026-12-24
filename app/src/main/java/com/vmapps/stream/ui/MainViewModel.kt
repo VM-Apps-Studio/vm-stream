@@ -123,6 +123,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshEngineInfo()
         observeClientRetries()
         runStartupMaintenance()
+        runCatching {
+            val savedDownloads = historyStore.loadDownloads()
+            if (savedDownloads.isNotEmpty()) {
+                _uiState.value = _uiState.value.copy(downloadTasks = savedDownloads)
+            }
+        }
         viewModelScope.launch {
             val initial = prefs.settingsFlow.first()
             _uiState.value = _uiState.value.copy(
@@ -438,6 +444,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             downloadToastUri = null,
             downloadToastMime = null
         )
+        persistDownloads()
         launchDownloadTask(task)
     }
 
@@ -499,6 +506,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(
             downloadTasks = _uiState.value.downloadTasks.filterNot { it.id == taskId }
         )
+        persistDownloads()
     }
 
     fun removeDownloadTasks(taskIds: Set<String>, deleteLocalFile: Boolean = false) {
@@ -514,6 +522,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(
             downloadTasks = _uiState.value.downloadTasks.filterNot { it.id in taskIds }
         )
+        persistDownloads()
     }
 
     fun clearCompletedDownloads(deleteLocalFile: Boolean = false) {
@@ -526,6 +535,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(
             downloadTasks = _uiState.value.downloadTasks.filterNot { it.stage == DownloadStage.DONE }
         )
+        persistDownloads()
     }
 
     private fun deleteLocalDownloadedFile(ctx: Application, uriString: String?) {
@@ -534,16 +544,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val uri = android.net.Uri.parse(uriString)
             if (uri.scheme == "content") {
                 runCatching { ctx.contentResolver.delete(uri, null, null) }
-            } else if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
-                java.io.File(uri.path!!).delete()
+            } else if (uri.scheme == "file") {
+                val p = uri.path
+                if (!p.isNullOrBlank()) java.io.File(p).delete()
             }
         }
     }
 
+    private fun persistDownloads() {
+        runCatching { historyStore.saveDownloads(_uiState.value.downloadTasks) }
+    }
+
     private fun updateTask(taskId: String, transform: (DownloadTask) -> DownloadTask) {
-        _uiState.value = _uiState.value.copy(
-            downloadTasks = _uiState.value.downloadTasks.map { if (it.id == taskId) transform(it) else it }
-        )
+        val next = _uiState.value.downloadTasks.map { if (it.id == taskId) transform(it) else it }
+        _uiState.value = _uiState.value.copy(downloadTasks = next)
+        val updated = next.firstOrNull { it.id == taskId }
+        if (updated != null && updated.stage != DownloadStage.DOWNLOADING) {
+            persistDownloads()
+        }
     }
 
     private fun launchDownloadTask(task: DownloadTask) {
@@ -564,7 +582,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 titleHint = task.title,
                 option = task.option,
                 customTreeUri = settings.value.customDownloadTreeUri,
-                preferMp3 = task.preferMp3
+                preferMp3 = task.preferMp3,
+                taskId = task.id
             ) { progress ->
                 updateTask(task.id) { cur ->
                     cur.copy(

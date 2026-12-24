@@ -15,6 +15,7 @@ import android.app.PictureInPictureParams
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -168,6 +169,28 @@ class MainActivity : ComponentActivity() {
                                 val pos = p?.currentPosition ?: 0L
                                 miniProgress = if (dur > 0L) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
                                 delay(500L)
+                            }
+                        }
+                        BackHandler(
+                            enabled = uiState.showDownloads ||
+                                uiState.showHistory ||
+                                uiState.activeChannel != null ||
+                                inFullscreen ||
+                                uiState.selectedTab != 0
+                        ) {
+                            when {
+                                uiState.showDownloads -> viewModel.closeDownloads()
+                                uiState.showHistory -> viewModel.closeHistory()
+                                uiState.activeChannel != null -> {
+                                    if (uiState.activePlaylistName != null) viewModel.closePlaylist()
+                                    else viewModel.closeChannel()
+                                }
+                                inFullscreen -> {
+                                    isManualFullscreen = false
+                                    forceExitLandscape = !isVerticalVideo
+                                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                }
+                                uiState.selectedTab != 0 -> viewModel.selectTab(0)
                             }
                         }
                         val bottomInset = if (showMini) 92.dp else 20.dp

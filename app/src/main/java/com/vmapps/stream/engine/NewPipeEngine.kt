@@ -222,9 +222,9 @@ object NewPipeEngine {
         val useSeparate = videoOnly != null && bestAudio != null &&
             (progressive == null || sepHeight > progHeight)
 
-        if (useSeparate) {
-            val vUrl = videoOnly!!.content
-            val aUrl = bestAudio!!.content
+        if (useSeparate && videoOnly != null && bestAudio != null) {
+            val vUrl = videoOnly.content
+            val aUrl = bestAudio.content
             val fbUrl = progressive?.content?.takeIf { it.startsWith("http") }
             val qLabel = if (sepHeight > 0) "${sepHeight}p" else quality.key
             return ResolvedStream(

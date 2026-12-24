@@ -244,6 +244,7 @@ object StreamExtractor {
         option: DownloadOption,
         customTreeUri: String = "",
         preferMp3: Boolean = false,
+        taskId: String = "",
         onProgress: (DownloadProgressUpdate) -> Unit
     ): Result<SavedDownload> = withContext(Dispatchers.IO) {
         val cleanUrl = url.trim()
@@ -256,6 +257,7 @@ object StreamExtractor {
                 option = option,
                 customTreeUri = customTreeUri,
                 convertToMp3 = option.isAudio && preferMp3,
+                taskId = taskId,
                 onProgress = onProgress
             )
             if (npRes.isSuccess) return@withContext npRes
@@ -439,9 +441,9 @@ object StreamExtractor {
         val useSeparate = videoOnly != null && audioOnlyFmt != null &&
             (progressive == null || sepHeight > progHeight)
 
-        if (useSeparate) {
-            val vUrl = videoOnly!!.optString("url")
-            val aUrl = audioOnlyFmt!!.optString("url")
+        if (useSeparate && videoOnly != null && audioOnlyFmt != null) {
+            val vUrl = videoOnly.optString("url")
+            val aUrl = audioOnlyFmt.optString("url")
             val vHeaders = baseHeaders + parseHeaders(videoOnly.optJSONObject("http_headers"))
             val aHeaders = baseHeaders + parseHeaders(audioOnlyFmt.optJSONObject("http_headers"))
             val qLabel = if (sepHeight > 0) "${sepHeight}p" else quality.key
