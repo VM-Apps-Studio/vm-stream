@@ -311,6 +311,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun playLocalDownload(task: DownloadTask) {
+        val ctx = getApplication<Application>()
+        val uriStr = task.savedUri
+        if (uriStr.isNullOrBlank()) {
+            _uiState.value = _uiState.value.copy(
+                downloadToastText = ctx.getString(com.vmapps.stream.R.string.offline_file_missing),
+                downloadToastIsDone = false
+            )
+            return
+        }
+        val uri = android.net.Uri.parse(uriStr)
+        val exists = runCatching {
+            ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+        }.getOrDefault(false)
+        if (!exists) {
+            _uiState.value = _uiState.value.copy(
+                downloadToastText = ctx.getString(com.vmapps.stream.R.string.offline_file_missing),
+                downloadToastIsDone = false
+            )
+            return
+        }
+        val isAudio = task.option.isAudioOnly
+        val resolved = ResolvedStream(
+            sourceUrl = uriStr,
+            title = task.title,
+            uploader = ctx.getString(com.vmapps.stream.R.string.offline_badge),
+            durationSec = 0L,
+            videoUrl = if (!isAudio) uriStr else null,
+            audioUrl = if (isAudio) uriStr else null,
+            isMerged = false,
+            isAudioOnly = isAudio,
+            qualityLabel = task.qualityTag.ifBlank { task.option.label },
+            sourceHost = "Offline",
+            thumbnailUrl = task.thumbnailUrl,
+            isOffline = true
+        )
+        PlaybackService.loadAndPlay(ctx, resolved, 0L)
+        _uiState.value = _uiState.value.copy(
+            showDownloads = false,
+            selectedTab = 1,
+            isExtracting = false,
+            resumeToastText = null
+        )
+    }
+
     fun switchMode(mode: StreamMode) {
         val stream = currentStream.value ?: run {
             _uiState.value = _uiState.value.copy(activeMode = mode)

@@ -239,6 +239,21 @@ class PlaybackService : MediaSessionService() {
                 .setArtist(stream.uploader)
                 .build()
 
+            if (stream.isOffline) {
+                val uriStr = stream.videoUrl ?: stream.audioUrl ?: return
+                val item = MediaItem.Builder()
+                    .setUri(uriStr)
+                    .setMediaMetadata(metadata)
+                    .build()
+                exo.setMediaItem(item)
+                if (startPositionMs > 0L) {
+                    exo.seekTo(startPositionMs)
+                }
+                exo.prepare()
+                exo.playWhenReady = true
+                return
+            }
+
             val mediaSource = when {
                 stream.isAudioOnly && !stream.audioUrl.isNullOrBlank() -> {
                     val item = MediaItem.Builder()

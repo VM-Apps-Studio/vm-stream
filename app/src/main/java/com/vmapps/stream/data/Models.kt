@@ -102,7 +102,8 @@ data class ResolvedStream(
     val thumbnailUrl: String = "",
     val relatedItems: List<StreamSearchResult> = emptyList(),
     val engineName: String = "yt-dlp",
-    val uploaderUrl: String = ""
+    val uploaderUrl: String = "",
+    val isOffline: Boolean = false
 )
 
 data class PlaylistItem(

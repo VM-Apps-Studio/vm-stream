@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Search
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
@@ -675,13 +677,17 @@ fun PlayerScreen(
                             } else Modifier
                         )
                 )
-                if (stream.isAudioOnly) {
+                if (stream.isOffline || stream.isAudioOnly) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.primaryContainer
                     ) {
+                        val badgeLabel = when {
+                            stream.isOffline -> stringResource(R.string.offline_badge) + " · " + stream.qualityLabel
+                            else -> stringResource(R.string.audio_stream_badge)
+                        }
                         Text(
-                            text = stringResource(R.string.audio_stream_badge),
+                            text = badgeLabel,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -714,13 +720,33 @@ fun PlayerScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ActionChipPill(
-                    icon = Icons.Rounded.Download,
-                    label = stringResource(R.string.action_download),
-                    selected = false,
-                    onClick = { showDownloadDialog = true },
-                    modifier = Modifier.weight(1f)
-                )
+                if (stream.isOffline) {
+                    ActionChipPill(
+                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                        label = stringResource(R.string.action_open_with),
+                        selected = false,
+                        onClick = {
+                            val mime = if (stream.isAudioOnly) "audio/*" else "video/*"
+                            runCatching {
+                                shareCtx.startActivity(
+                                    Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(Uri.parse(stream.sourceUrl), mime)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    ActionChipPill(
+                        icon = Icons.Rounded.Download,
+                        label = stringResource(R.string.action_download),
+                        selected = false,
+                        onClick = { showDownloadDialog = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 ActionChipPill(
                     icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     label = stringResource(if (isFavorite) R.string.action_saved else R.string.action_save),
@@ -733,10 +759,18 @@ fun PlayerScreen(
                     label = stringResource(R.string.action_share),
                     selected = false,
                     onClick = {
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, stream.title)
-                            putExtra(Intent.EXTRA_TEXT, "${stream.title}\n${stream.sourceUrl}")
+                        val sendIntent = if (stream.isOffline) {
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = if (stream.isAudioOnly) "audio/*" else "video/*"
+                                putExtra(Intent.EXTRA_STREAM, Uri.parse(stream.sourceUrl))
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                        } else {
+                            Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, stream.title)
+                                putExtra(Intent.EXTRA_TEXT, "${stream.title}\n${stream.sourceUrl}")
+                            }
                         }
                         runCatching {
                             shareCtx.startActivity(Intent.createChooser(sendIntent, null))
@@ -761,14 +795,16 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PlaybackSegmentButton(
-                        icon = if (stream.isAudioOnly) Icons.Rounded.Videocam else Icons.Rounded.Headphones,
-                        label = stringResource(if (stream.isAudioOnly) R.string.mode_video else R.string.mode_audio),
-                        selected = stream.isAudioOnly,
-                        onClick = { onSwitchMode(if (stream.isAudioOnly) StreamMode.VIDEO else StreamMode.AUDIO) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (!stream.isAudioOnly) {
+                    if (!stream.isOffline) {
+                        PlaybackSegmentButton(
+                            icon = if (stream.isAudioOnly) Icons.Rounded.Videocam else Icons.Rounded.Headphones,
+                            label = stringResource(if (stream.isAudioOnly) R.string.mode_video else R.string.mode_audio),
+                            selected = stream.isAudioOnly,
+                            onClick = { onSwitchMode(if (stream.isAudioOnly) StreamMode.VIDEO else StreamMode.AUDIO) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (!stream.isOffline && !stream.isAudioOnly) {
                         val qLabel = when (state.activeQuality) {
                             StreamQuality.AUTO -> stringResource(R.string.quality_auto)
                             StreamQuality.Q1080 -> stringResource(R.string.quality_1080)

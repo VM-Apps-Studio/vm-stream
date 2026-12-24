@@ -352,7 +352,8 @@ class MainActivity : ComponentActivity() {
                                     onRetryTask = viewModel::retryDownload,
                                     onRemoveTask = viewModel::removeDownloadTask,
                                     onRemoveTasks = viewModel::removeDownloadTasks,
-                                    onClearCompleted = viewModel::clearCompletedDownloads
+                                    onClearCompleted = viewModel::clearCompletedDownloads,
+                                    onPlayLocal = viewModel::playLocalDownload
                                 )
                             }
 

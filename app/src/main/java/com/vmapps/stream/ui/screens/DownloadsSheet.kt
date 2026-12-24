@@ -79,7 +79,8 @@ fun DownloadsOverlay(
     onRetryTask: (DownloadTask) -> Unit,
     onRemoveTask: (String, Boolean) -> Unit,
     onRemoveTasks: (Set<String>, Boolean) -> Unit,
-    onClearCompleted: (Boolean) -> Unit
+    onClearCompleted: (Boolean) -> Unit,
+    onPlayLocal: (DownloadTask) -> Unit = {}
 ) {
     val active = tasks.filter {
         it.stage == DownloadStage.QUEUED ||
@@ -317,6 +318,7 @@ fun DownloadsOverlay(
                                         selectedIds = setOf(task.id)
                                     }
                                 },
+                                onPlayLocal = { onPlayLocal(task) },
                                 onRequestDelete = {
                                     deleteLocalFile = false
                                     pendingDeleteTask = task
@@ -693,6 +695,7 @@ private fun CompletedDownloadCard(
     selected: Boolean,
     onToggleSelect: () -> Unit,
     onLongPress: () -> Unit,
+    onPlayLocal: () -> Unit,
     onRequestDelete: () -> Unit
 ) {
     val context = LocalContext.current
@@ -705,6 +708,8 @@ private fun CompletedDownloadCard(
                     if (selectMode) {
                         onToggleSelect()
                     } else {
+                        onPlayLocal()
+                        return@combinedClickable
                         val uriStr = task.savedUri ?: return@combinedClickable
                         runCatching {
                             val intent = Intent(Intent.ACTION_VIEW).apply {

@@ -152,4 +152,7 @@
     <string name="action_undo">वापस लाएँ</string>
     <string name="action_save">सेव</string>
     <string name="action_saved">सेव्ड</string>
+    <string name="offline_badge">ऑफ़लाइन</string>
+    <string name="offline_file_missing">फ़ोन स्टोरेज में फ़ाइल नहीं मिली</string>
+    <string name="action_open_with">बाहर खोलें</string>
 </resources>
