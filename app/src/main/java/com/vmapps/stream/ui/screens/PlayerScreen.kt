@@ -3,7 +3,6 @@ package com.vmapps.stream.ui.screens
 import android.os.Build
 import android.text.Html
 import android.view.View
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -211,7 +210,7 @@ fun PlayerScreen(
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = controlsVisible,
                 enter = fadeIn(tween(180)),
                 exit = fadeOut(tween(220)),
@@ -531,7 +530,7 @@ fun PlayerScreen(
                 }
                 if (!state.isExtracting && stream != null && !stream.isAudioOnly && player != null) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = controlsVisible,
                             enter = fadeIn(tween(180)),
                             exit = fadeOut(tween(220)),
@@ -558,7 +557,7 @@ fun PlayerScreen(
                             }
                         }
                     }
-                    AnimatedVisibility(
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = controlsVisible,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(220)),
