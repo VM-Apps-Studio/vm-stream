@@ -42,7 +42,9 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -77,6 +79,7 @@ import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.StreamUiState
 import com.vmapps.stream.ui.components.ThumbnailImage
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeSearchScreen(
     state: StreamUiState,
@@ -459,17 +462,28 @@ fun HomeSearchScreen(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)
+            PullToRefreshBox(
+                isRefreshing = state.isSearching && state.hasSearched,
+                onRefresh = {
+                    val q = state.query.trim()
+                    if (q.isNotBlank() && !isUrlInput) {
+                        onSubmit(q)
+                    }
+                },
+                modifier = Modifier.weight(1f)
             ) {
-                itemsIndexed(state.results, key = { idx, item -> "${item.id}_${idx}" }) { _, item ->
-                    SearchResultCard(
-                        item = item,
-                        onPlayVideo = { onPlayVideo(item.url) },
-                        onPlayAudio = { onPlayAudio(item.url) }
-                    )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)
+                ) {
+                    itemsIndexed(state.results, key = { idx, item -> "${item.id}_${idx}" }) { _, item ->
+                        SearchResultCard(
+                            item = item,
+                            onPlayVideo = { onPlayVideo(item.url) },
+                            onPlayAudio = { onPlayAudio(item.url) }
+                        )
+                    }
                 }
             }
         } else if (!state.isSearching && !state.isExtracting && (history.isNotEmpty() || favorites.isNotEmpty())) {

@@ -322,7 +322,8 @@ class MainActivity : ComponentActivity() {
                                     onPlayVideo = { url ->
                                         viewModel.closeChannel()
                                         viewModel.playUrl(url, forceAudioOnly = false)
-                                    }
+                                    },
+                                    onRefresh = { viewModel.openChannel(channel.url, channel.name) }
                                 )
                             }
 

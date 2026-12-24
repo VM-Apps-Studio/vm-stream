@@ -26,7 +26,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +51,7 @@ import com.vmapps.stream.data.StreamSearchResult
 import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.components.ThumbnailImage
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelOverlay(
     channel: ChannelProfile,
@@ -63,7 +66,8 @@ fun ChannelOverlay(
     onLoadMore: () -> Unit,
     onOpenPlaylist: (String, String) -> Unit,
     onClosePlaylist: () -> Unit,
-    onPlayVideo: (String) -> Unit
+    onPlayVideo: (String) -> Unit,
+    onRefresh: () -> Unit = {}
 ) {
     var sortTab by remember(channel.url) { mutableIntStateOf(0) } // 0=Latest, 1=Popular, 2=Playlists
     val displayedVideos = remember(channel.videos, sortTab) {
@@ -319,8 +323,13 @@ fun ChannelOverlay(
                     item { Spacer(modifier = Modifier.height(bottomInset + 12.dp)) }
                 }
             } else {
+                PullToRefreshBox(
+                    isRefreshing = isLoading && channel.videos.isNotEmpty(),
+                    onRefresh = onRefresh,
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                ) {
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (displayedVideos.isEmpty()) {
@@ -356,6 +365,7 @@ fun ChannelOverlay(
                         }
                     }
                     item { Spacer(modifier = Modifier.height(bottomInset + 12.dp)) }
+                }
                 }
             }
         }
