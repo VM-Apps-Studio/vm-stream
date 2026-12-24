@@ -179,11 +179,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _uiState.value = _uiState.value.copy(query = text, errorMessage = null)
-        val ctx = getApplication<Application>()
         val isSc = _uiState.value.searchPlatform == SearchPlatform.SOUNDCLOUD
         suggestionJob = viewModelScope.launch {
             delay(250L)
-            val list = NewPipeEngine.getSearchSuggestions(ctx, trimmed, isSoundCloud = isSc)
+            val list = NewPipeEngine.getSearchSuggestions(trimmed, isSoundCloud = isSc)
             if (_uiState.value.query.trim() == trimmed) {
                 _uiState.value = _uiState.value.copy(searchSuggestions = list)
             }

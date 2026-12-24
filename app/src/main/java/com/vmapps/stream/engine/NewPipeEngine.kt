@@ -525,14 +525,13 @@ object NewPipeEngine {
     }
 
     suspend fun getSearchSuggestions(
-        context: Context,
         query: String,
         isSoundCloud: Boolean
     ): List<String> = withContext(Dispatchers.IO) {
         val clean = query.trim()
         if (clean.length < 2) return@withContext emptyList()
         runCatching {
-            ensureInit(context)
+            ensureInitialized()
             val svc = if (isSoundCloud) ServiceList.SoundCloud else ServiceList.YouTube
             svc.suggestionExtractor.suggestionList(clean)
                 .filter { it.isNotBlank() }
