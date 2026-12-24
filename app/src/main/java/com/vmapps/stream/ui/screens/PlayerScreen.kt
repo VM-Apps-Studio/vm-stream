@@ -34,7 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
@@ -129,6 +130,7 @@ fun PlayerScreen(
         u.contains("/shorts/") || u.contains("/reel/") || u.contains("/reels/") || u.contains("tiktok.com")
     }
     var isVerticalVideo by remember(stream?.sourceUrl) { mutableStateOf(urlLooksShort) }
+    var shortsFillMode by remember(stream?.sourceUrl) { mutableStateOf(true) }
     LaunchedEffect(isVerticalVideo) {
         onVideoOrientationDetected(isVerticalVideo)
     }
@@ -169,7 +171,7 @@ fun PlayerScreen(
                     PlayerView(ctx).apply {
                         useController = true
                         controllerAutoShow = true
-                        resizeMode = if (isVerticalVideo) {
+                        resizeMode = if (isVerticalVideo && shortsFillMode) {
                             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         } else {
                             AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -181,7 +183,7 @@ fun PlayerScreen(
                     if (view.player != player) {
                         view.player = player
                     }
-                    val targetMode = if (isVerticalVideo) {
+                    val targetMode = if (isVerticalVideo && shortsFillMode) {
                         AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     } else {
                         AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -197,19 +199,34 @@ fun PlayerScreen(
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
-            FilledTonalIconButton(
-                onClick = {
-                    isLandscapeFullscreen = false
-                    onFullscreenChanged(false)
-                },
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(16.dp)
+                    .padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.FullscreenExit,
-                    contentDescription = stringResource(R.string.action_fullscreen)
-                )
+                if (isVerticalVideo) {
+                    FilledTonalIconButton(
+                        onClick = { shortsFillMode = !shortsFillMode }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.FitScreen,
+                            contentDescription = stringResource(R.string.action_fullscreen)
+                        )
+                    }
+                }
+                FilledTonalIconButton(
+                    onClick = {
+                        isLandscapeFullscreen = false
+                        onFullscreenChanged(false)
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FullscreenExit,
+                        contentDescription = stringResource(R.string.action_fullscreen)
+                    )
+                }
             }
         }
         return
@@ -435,6 +452,59 @@ fun PlayerScreen(
                         modifier = Modifier.size(36.dp)
                     )
                 }
+                if (!state.isExtracting && stream != null && !stream.isAudioOnly && player != null && activity != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    runCatching {
+                                        val ratio = if (isVerticalVideo) Rational(9, 16) else Rational(16, 9)
+                                        val params = PictureInPictureParams.Builder()
+                                            .setAspectRatio(ratio)
+                                            .build()
+                                        activity.enterPictureInPictureMode(params)
+                                    }
+                                },
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PictureInPictureAlt,
+                                    contentDescription = stringResource(R.string.action_pip),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp)
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                isLandscapeFullscreen = true
+                                onFullscreenChanged(true)
+                            },
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInFull,
+                                contentDescription = stringResource(R.string.action_fullscreen),
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -591,32 +661,7 @@ fun PlayerScreen(
                     selected = isFavorite,
                     onClick = onToggleFavorite
                 )
-                if (!stream.isAudioOnly && activity != null) {
-                    ActionChipPill(
-                        icon = Icons.Rounded.Fullscreen,
-                        label = stringResource(R.string.action_fullscreen),
-                        selected = false,
-                        onClick = {
-                            isLandscapeFullscreen = true
-                            onFullscreenChanged(true)
-                        }
-                    )
-                }
-                if (!stream.isAudioOnly && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
-                    ActionChipPill(
-                        icon = Icons.Rounded.PictureInPictureAlt,
-                        label = stringResource(R.string.action_pip),
-                        selected = false,
-                        onClick = {
-                            runCatching {
-                                val params = PictureInPictureParams.Builder()
-                                    .setAspectRatio(Rational(16, 9))
-                                    .build()
-                                activity.enterPictureInPictureMode(params)
-                            }
-                        }
-                    )
-                }
+
             }
 
             if (stream.description.isNotBlank()) {

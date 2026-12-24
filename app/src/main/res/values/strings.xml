@@ -31,7 +31,7 @@
     <string name="quality_720">720p</string>
     <string name="quality_480">480p</string>
     <string name="quality_360">360p</string>
-    <string name="merged_stream_badge">HD merged</string>
+    <string name="merged_stream_badge">HD</string>
     <string name="direct_stream_badge">Direct</string>
     <string name="audio_stream_badge">Background audio</string>
     <string name="action_pip">PiP</string>
@@ -111,7 +111,7 @@
     <string name="subscribers_label">%1$s subscribers</string>
     <string name="channel_load_failed">Could not load channel</string>
     <string name="no_channel_videos">No videos found on this channel</string>
-    <string name="direct_link_badge">Direct link · yt-dlp</string>
+    <string name="direct_link_badge">Direct link</string>
     <string name="action_copy">Copy</string>
     <string name="description_copied">Description copied</string>
     <string name="channel_sort_latest">Latest</string>
@@ -128,7 +128,7 @@
     <string name="downloads_tab_completed">Completed</string>
     <string name="downloads_empty_active">No active downloads</string>
     <string name="downloads_empty_completed">No completed downloads yet</string>
-    <string name="download_merging">Merging video &amp; audio…</string>
+    <string name="download_merging">Finalizing video…</string>
     <string name="download_cancelled">Cancelled</string>
     <string name="download_saved_folder">Saved to Downloads/VM Stream</string>
     <string name="download_started_toast">Download started</string>

@@ -312,13 +312,12 @@ fun HomeSearchScreen(
         if (isUrlInput) {
             Spacer(modifier = Modifier.height(6.dp))
             val host = UrlHelper.hostLabel(state.query.trim())
-            val directNote = if (host == "YouTube" || host == "SoundCloud") "NewPipe" else stringResource(R.string.direct_link_badge)
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Text(
-                    text = "$host · $directNote",
+                    text = host,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,

@@ -25,7 +25,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -50,7 +49,6 @@ import com.vmapps.stream.BuildConfig
 import com.vmapps.stream.R
 import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.StreamSettings
-import com.vmapps.stream.engine.JsEngineCheck
 import com.vmapps.stream.ui.StreamUiState
 import com.vmapps.stream.ui.components.VmSlimSwitch
 import com.vmapps.stream.ui.theme.VmThemeVariant
@@ -346,54 +344,6 @@ fun SettingsScreen(
                             )
                         }
                     }
-                }
-            }
-        }
-
-        // Stream Engine Section (yt-dlp + QuickJS)
-        SectionHeader(stringResource(R.string.section_engine))
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                InfoRow(
-                    label = stringResource(R.string.ytdlp_version_label),
-                    value = when {
-                        !state.ytDlpVersion.isNullOrBlank() -> state.ytDlpVersion
-                        state.ytDlpChecked -> stringResource(R.string.ytdlp_unavailable)
-                        else -> stringResource(R.string.ytdlp_unknown)
-                    }
-                )
-                val qjsText = when (state.quickJsStatus) {
-                    JsEngineCheck.Status.READY -> stringResource(R.string.quickjs_ready)
-                    JsEngineCheck.Status.MISSING -> stringResource(R.string.quickjs_missing)
-                    JsEngineCheck.Status.BLOCKED -> stringResource(R.string.quickjs_blocked)
-                }
-                InfoRow(
-                    label = stringResource(R.string.quickjs_label),
-                    value = qjsText
-                )
-                SettingsActionRow(
-                    icon = Icons.Rounded.Refresh,
-                    title = if (state.isUpdatingYtDlp) stringResource(R.string.ytdlp_updating)
-                    else stringResource(R.string.action_update_ytdlp),
-                    subtitle = null,
-                    isBusy = state.isUpdatingYtDlp,
-                    onClick = onUpdateYtDlp
-                )
-                state.ytDlpStatusMessage?.let { code ->
-                    val text = when (code) {
-                        "DONE", "UP_TO_DATE" -> stringResource(R.string.ytdlp_updated)
-                        else -> stringResource(R.string.ytdlp_update_failed)
-                    }
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (code == "FAILED") MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary
-                    )
                 }
             }
         }
