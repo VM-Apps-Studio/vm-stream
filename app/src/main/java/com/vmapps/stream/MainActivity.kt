@@ -62,6 +62,7 @@ import com.vmapps.stream.ui.screens.HistoryOverlay
 import com.vmapps.stream.ui.screens.HomeSearchScreen
 import com.vmapps.stream.ui.screens.PlayerScreen
 import com.vmapps.stream.ui.screens.SettingsScreen
+import com.vmapps.stream.ui.screens.UpdateAvailableDialog
 import com.vmapps.stream.ui.theme.VmStreamTheme
 import com.vmapps.stream.update.AppUpdateChecker
 import kotlinx.coroutines.delay
@@ -415,6 +416,12 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             }
+
+                            UpdateAvailableDialog(
+                                state = uiState,
+                                onDismissUpdate = viewModel::dismissUpdateDialog,
+                                onDownloadInstallUpdate = viewModel::downloadOrInstallUpdate
+                            )
                         }
                     }
                 }

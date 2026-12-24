@@ -467,6 +467,15 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+@Composable
+fun UpdateAvailableDialog(
+    state: StreamUiState,
+    onDismissUpdate: () -> Unit,
+    onDownloadInstallUpdate: () -> Unit
+) {
+    val context = LocalContext.current
 
     state.pendingUpdate?.let { info ->
         val cached = AppUpdateChecker.getCachedApkIfValid(context, info) != null

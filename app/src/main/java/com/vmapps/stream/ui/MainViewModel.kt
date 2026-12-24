@@ -121,6 +121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         connectMediaSession()
         refreshEngineInfo()
         observeClientRetries()
+        runStartupMaintenance()
         viewModelScope.launch {
             val initial = prefs.settingsFlow.first()
             _uiState.value = _uiState.value.copy(
@@ -807,23 +808,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setBackgroundAudio(enabled: Boolean) = viewModelScope.launch { prefs.setBackgroundAudio(enabled) }
     fun setAudioOnlyDefault(enabled: Boolean) = viewModelScope.launch { prefs.setAudioOnlyDefault(enabled) }
 
-    fun checkForAppUpdate() {
+    private fun runStartupMaintenance() {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isCheckingUpdate = true, updateMessage = null)
+            runCatching { CacheCleaner.trimIfNeeded(ctx) }
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1_500L)
+            checkForAppUpdate(silent = true)
+        }
+    }
+
+    fun checkForAppUpdate(silent: Boolean = false) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            if (!silent) {
+                _uiState.value = _uiState.value.copy(isCheckingUpdate = true, updateMessage = null)
+            }
             AppUpdateChecker.checkForUpdate(ctx)
                 .onSuccess { info ->
-                    _uiState.value = _uiState.value.copy(
-                        isCheckingUpdate = false,
-                        pendingUpdate = info,
-                        updateMessage = if (info == null) "LATEST" else null
-                    )
+                    if (silent) {
+                        if (info != null && _uiState.value.pendingUpdate == null) {
+                            _uiState.value = _uiState.value.copy(pendingUpdate = info)
+                        }
+                    } else {
+                        _uiState.value = _uiState.value.copy(
+                            isCheckingUpdate = false,
+                            pendingUpdate = info,
+                            updateMessage = if (info == null) "LATEST" else null
+                        )
+                    }
                 }
                 .onFailure {
-                    _uiState.value = _uiState.value.copy(
-                        isCheckingUpdate = false,
-                        updateMessage = "FAILED"
-                    )
+                    if (!silent) {
+                        _uiState.value = _uiState.value.copy(
+                            isCheckingUpdate = false,
+                            updateMessage = "FAILED"
+                        )
+                    }
                 }
         }
     }
