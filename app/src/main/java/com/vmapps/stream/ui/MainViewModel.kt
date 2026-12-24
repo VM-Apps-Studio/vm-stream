@@ -50,6 +50,7 @@ data class StreamUiState(
     val searchSuggestions: List<String> = emptyList(),
     val isSearching: Boolean = false,
     val isExtracting: Boolean = false,
+    val loadingUrl: String? = null,
     val hasSearched: Boolean = false,
     val activeMode: StreamMode = StreamMode.VIDEO,
     val activeQuality: StreamQuality = StreamQuality.Q720,
@@ -234,6 +235,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var playJob: Job? = null
+
     fun playUrl(
         url: String,
         forceAudioOnly: Boolean = false,
@@ -245,9 +248,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val ctx = getApplication<Application>()
         val targetQuality = qualityOverride ?: _uiState.value.activeQuality
         val targetMode = if (forceAudioOnly) StreamMode.AUDIO else StreamMode.VIDEO
-        viewModelScope.launch {
+        playJob?.cancel()
+        playJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isExtracting = true,
+                loadingUrl = url,
                 errorMessage = null,
                 activeMode = targetMode,
                 activeQuality = targetQuality
@@ -284,6 +289,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     _uiState.value = _uiState.value.copy(
                         isExtracting = false,
+                        loadingUrl = null,
                         selectedTab = 1,
                         searchPlatform = detectedPlatform,
                         resumeToastText = resumeLabel
@@ -305,6 +311,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .onFailure { err ->
                     _uiState.value = _uiState.value.copy(
                         isExtracting = false,
+                        loadingUrl = null,
                         errorMessage = err.message ?: "Unable to resolve stream"
                     )
                 }
@@ -348,10 +355,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isOffline = true
         )
         PlaybackService.loadAndPlay(ctx, resolved, 0L)
+        playJob?.cancel()
         _uiState.value = _uiState.value.copy(
             showDownloads = false,
             selectedTab = 1,
             isExtracting = false,
+            loadingUrl = null,
             resumeToastText = null
         )
     }
