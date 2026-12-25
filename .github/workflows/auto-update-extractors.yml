@@ -1,0 +1,235 @@
+name: Auto-Update Extractors (Safe Build Gate)
+
+on:
+  schedule:
+    # Every Sunday at 03:00 UTC
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  check-and-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          token: ${{ secrets.RELEASES_TOKEN || github.token }}
+
+      - name: Check latest stable NewPipeExtractor & youtubedl-android versions
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - << 'PY'
+          import json, os, re, urllib.request
+          from pathlib import Path
+
+          def fetch_latest_tag(repo: str) -> str:
+              url = f"https://api.github.com/repos/{repo}/releases/latest"
+              req = urllib.request.Request(
+                  url,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "User-Agent": "vm-stream-auto-updater",
+                      "Authorization": f"Bearer {os.environ.get('GH_TOKEN', '')}",
+                  },
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  data = json.loads(resp.read().decode("utf-8"))
+              if data.get("draft") or data.get("prerelease"):
+                  return ""
+              return str(data.get("tag_name", "")).strip()
+
+          def ver_tuple(v: str):
+              nums = re.findall(r"\d+", v)
+              return tuple(int(n) for n in nums) if nums else ()
+
+          toml_path = Path("gradle/libs.versions.toml")
+          toml = toml_path.read_text(encoding="utf-8")
+
+          np_match = re.search(r'newpipeExtractor\s*=\s*"([^"]+)"', toml)
+          yt_match = re.search(r'youtubedl\s*=\s*"([^"]+)"', toml)
+          cur_np = np_match.group(1) if np_match else ""
+          cur_yt = yt_match.group(1) if yt_match else ""
+
+          latest_np = ""
+          latest_yt = ""
+          try:
+              latest_np = fetch_latest_tag("TeamNewPipe/NewPipeExtractor")
+          except Exception as e:
+              print(f"NewPipeExtractor check failed: {e}")
+
+          try:
+              latest_yt = fetch_latest_tag("junkfood02/youtubedl-android")
+          except Exception as e:
+              print(f"youtubedl-android check failed: {e}")
+
+          updates = []
+          new_toml = toml
+
+          if latest_np and ver_tuple(latest_np) > ver_tuple(cur_np):
+              new_toml = re.sub(
+                  r'(newpipeExtractor\s*=\s*")[^"]+(")',
+                  rf'\g<1>{latest_np}\g<2>',
+                  new_toml,
+                  count=1,
+              )
+              updates.append(f"NewPipeExtractor {cur_np} -> {latest_np}")
+
+          if latest_yt and ver_tuple(latest_yt) > ver_tuple(cur_yt):
+              clean_yt = latest_yt.lstrip("v")
+              new_toml = re.sub(
+                  r'(youtubedl\s*=\s*")[^"]+(")',
+                  rf'\g<1>{clean_yt}\g<2>',
+                  new_toml,
+                  count=1,
+              )
+              updates.append(f"youtubedl-android {cur_yt} -> {clean_yt}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              if not updates:
+                  print("All extractors are already up to date.")
+                  out.write("has_update=false\n")
+              else:
+                  toml_path.write_text(new_toml, encoding="utf-8")
+                  summary = ", ".join(updates)
+                  print(f"Updates found: {summary}")
+                  out.write("has_update=true\n")
+                  out.write(f"summary={summary}\n")
+          PY
+
+      - name: Bump app versionCode & patch versionName
+        if: steps.check.outputs.has_update == 'true'
+        id: bump
+        run: |
+          python3 - << 'PY'
+          import os, re
+          from pathlib import Path
+
+          gp = Path("app/build.gradle.kts")
+          text = gp.read_text(encoding="utf-8")
+
+          vc_match = re.search(r'versionCode\s*=\s*(\d+)', text)
+          vn_match = re.search(r'versionName\s*=\s*"([^"]+)"', text)
+          assert vc_match and vn_match, "Could not locate versionCode/versionName"
+
+          new_vc = int(vc_match.group(1)) + 1
+          parts = vn_match.group(1).split(".")
+          while len(parts) < 3:
+              parts.append("0")
+          parts[2] = str(int(parts[2]) + 1)
+          new_vn = ".".join(parts[:3])
+
+          text = re.sub(r'(versionCode\s*=\s*)\d+', rf'\g<1>{new_vc}', text, count=1)
+          text = re.sub(r'(versionName\s*=\s*")[^"]+(")', rf'\g<1>{new_vn}\g<2>', text, count=1)
+          gp.write_text(text, encoding="utf-8")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version_code={new_vc}\n")
+              out.write(f"version_name={new_vn}\n")
+          print(f"Bumped to v{new_vn} (versionCode {new_vc})")
+          PY
+
+      - name: Set up JDK 17
+        if: steps.check.outputs.has_update == 'true'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.10.2
+        if: steps.check.outputs.has_update == 'true'
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Decode persistent signing keystore (if configured)
+        if: steps.check.outputs.has_update == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.VM_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "${{ runner.temp }}/vm-release.jks"
+            echo "VM_KEYSTORE_PATH=${{ runner.temp }}/vm-release.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Safety build & unit test gate
+        if: steps.check.outputs.has_update == 'true'
+        id: gate
+        env:
+          VM_KEYSTORE_PASSWORD: ${{ secrets.VM_KEYSTORE_PASSWORD }}
+          VM_KEY_ALIAS: ${{ secrets.VM_KEY_ALIAS }}
+          VM_KEY_PASSWORD: ${{ secrets.VM_KEY_PASSWORD }}
+        run: gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Alert developer if extractor update broke build
+        if: failure() && steps.check.outputs.has_update == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY: ${{ steps.check.outputs.summary }}
+        run: |
+          TITLE="Extractor auto-update failed: ${SUMMARY}"
+          BODY="The weekly safety build gate failed when testing: **${SUMMARY}**.\n\nNo commit or APK release was published, so existing users remain completely safe on the current version.\n\nPlease inspect the failed workflow run and adjust \`NewPipeEngine.kt\` or \`StreamExtractor.kt\` if a library API changed."
+          gh issue create --title "$TITLE" --body "$BODY" || true
+
+      - name: Commit verified update & publish release
+        if: success() && steps.check.outputs.has_update == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          SUMMARY: ${{ steps.check.outputs.summary }}
+          NEW_VN: ${{ steps.bump.outputs.version_name }}
+          NEW_VC: ${{ steps.bump.outputs.version_code }}
+          APP_KEY: vm-stream
+          RELEASES_REPO: VM-Apps-Studio/vm-app-releases
+        run: |
+          git config user.name "vm-apps-bot"
+          git config user.email "bot@vmapps.studio"
+          git add gradle/libs.versions.toml app/build.gradle.kts
+          git commit -m "chore(deps): auto-update ${SUMMARY} (v${NEW_VN})"
+          git push origin HEAD:main
+
+          # Publish APK directly to shared releases repo (avoids skipped nested workflow triggers)
+          if [ -z "${{ secrets.RELEASES_TOKEN }}" ]; then
+            echo "::warning::RELEASES_TOKEN secret is not set. Committed bump to main; skipping shared release publish."
+            exit 0
+          fi
+
+          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n1)
+          ASSET_NAME="${APP_KEY}-v${NEW_VN}.apk"
+          cp "$APK_PATH" "$ASSET_NAME"
+          TAG="${APP_KEY}-v${NEW_VN}"
+          APK_URL="https://github.com/${RELEASES_REPO}/releases/download/${TAG}/${ASSET_NAME}"
+
+          gh release create "$TAG" "$ASSET_NAME" \
+            -R "$RELEASES_REPO" \
+            --title "VM Stream v${NEW_VN}" \
+            --notes "Auto-updated extractors (${SUMMARY}). Verified by CI build & test gate." \
+            || gh release upload "$TAG" "$ASSET_NAME" -R "$RELEASES_REPO" --clobber
+
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/${RELEASES_REPO}.git" releases-repo
+          cd releases-repo
+          python3 - << PY
+          import json, os
+          from pathlib import Path
+
+          p = Path("versions.json")
+          data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+          data["${APP_KEY}"] = {
+              "versionCode": int("${NEW_VC}"),
+              "versionName": "${NEW_VN}",
+              "apkUrl": "${APK_URL}",
+              "downloadUrl": "${APK_URL}",
+              "releaseNotes": f"Auto-updated extractors ({os.environ.get('SUMMARY', '')}). Verified by CI build & test gate."
+          }
+          p.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+          PY
+
+          git config user.name "vm-apps-bot"
+          git config user.email "bot@vmapps.studio"
+          git add versions.json
+          git commit -m "chore(release): ${APP_KEY} v${NEW_VN} (auto-update)" || echo "No changes to versions.json"
+          git push origin main
