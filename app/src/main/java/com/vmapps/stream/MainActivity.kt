@@ -72,6 +72,8 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private val inPipModeState = mutableStateOf(false)
+    private var isVerticalVideoFlag = false
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -135,7 +137,17 @@ class MainActivity : ComponentActivity() {
                         }
                         val curStreamForVideo = currentStream
                         val isVideoActive = uiState.selectedTab == 1 && curStreamForVideo != null && !curStreamForVideo.isAudioOnly
-                        val inFullscreen = ((isLandscape && !forceExitLandscape && !isVerticalVideo) || isManualFullscreen) && isVideoActive
+                        val isInPipMode by inPipModeState
+                        val inFullscreen = (isInPipMode && curStreamForVideo != null && !curStreamForVideo.isAudioOnly) ||
+                            (((isLandscape && !forceExitLandscape && !isVerticalVideo) || isManualFullscreen) && isVideoActive)
+
+                        val shouldAutoPip = isPlaying && curStreamForVideo != null && !curStreamForVideo.isAudioOnly
+                        LaunchedEffect(shouldAutoPip, isVerticalVideo) {
+                            isVerticalVideoFlag = isVerticalVideo
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                runCatching { setPictureInPictureParams(buildPipParams(autoEnter = shouldAutoPip)) }
+                            }
+                        }
 
                         LaunchedEffect(inFullscreen) {
                             val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -160,7 +172,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        val showMini = !inFullscreen && currentStream != null && (uiState.selectedTab != 1 || uiState.activeChannel != null || uiState.showDownloads || uiState.showHistory)
+                        val showMini = !inFullscreen && !isInPipMode && currentStream != null && (uiState.selectedTab != 1 || uiState.activeChannel != null || uiState.showDownloads || uiState.showHistory)
                         var miniProgress by remember { mutableFloatStateOf(0f) }
                         LaunchedEffect(showMini, activePlayer, isPlaying) {
                             while (showMini && activePlayer != null) {
@@ -238,16 +250,11 @@ class MainActivity : ComponentActivity() {
                                     inFullscreen = inFullscreen,
                                     onVideoOrientationDetected = { vertical ->
                                         isVerticalVideo = vertical
+                                        isVerticalVideoFlag = vertical
                                     },
                                     onEnterPip = {
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                            runCatching {
-                                                val ratio = if (isVerticalVideo) Rational(9, 16) else Rational(16, 9)
-                                                val params = PictureInPictureParams.Builder()
-                                                    .setAspectRatio(ratio)
-                                                    .build()
-                                                enterPictureInPictureMode(params)
-                                            }
+                                            runCatching { enterPictureInPictureMode(buildPipParams(autoEnter = false)) }
                                         }
                                     },
                                     onFullscreenChanged = { fs ->
@@ -539,6 +546,35 @@ class MainActivity : ComponentActivity() {
             cm?.removePrimaryClipChangedListener(clipListener)
         }
         viewModel.saveCurrentProgressNow()
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.O)
+    private fun buildPipParams(autoEnter: Boolean): PictureInPictureParams {
+        val ratio = if (isVerticalVideoFlag) Rational(9, 16) else Rational(16, 9)
+        val builder = PictureInPictureParams.Builder().setAspectRatio(ratio)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setAutoEnterEnabled(autoEnter)
+        }
+        return builder.build()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.S) {
+            val stream = viewModel.currentStream.value
+            val isPlaying = viewModel.isPlaying.value
+            if (isPlaying && stream != null && !stream.isAudioOnly) {
+                runCatching { enterPictureInPictureMode(buildPipParams(autoEnter = false)) }
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPipModeState.value = isInPictureInPictureMode
     }
 
     override fun onStop() {
