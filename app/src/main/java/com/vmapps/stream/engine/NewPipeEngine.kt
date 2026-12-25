@@ -83,6 +83,12 @@ object NewPipeEngine {
         }
     }
 
+    fun clearAllCachedStreams() {
+        synchronized(streamCache) {
+            streamCache.clear()
+        }
+    }
+
     suspend fun searchYouTube(
         query: String,
         limit: Int = 20

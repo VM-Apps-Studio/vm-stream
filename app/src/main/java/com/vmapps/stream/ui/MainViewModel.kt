@@ -692,6 +692,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     indeterminate = isMux || (progress.downloadedBytes == 0L && progress.totalBytes <= 0L)
                 )
             }.onSuccess { saved ->
+                trimCacheInBackground()
                 updateTask(task.id) { cur ->
                     cur.copy(
                         stage = DownloadStage.DONE,
@@ -941,6 +942,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setBackgroundAudio(enabled: Boolean) = viewModelScope.launch { prefs.setBackgroundAudio(enabled) }
     fun setAudioOnlyDefault(enabled: Boolean) = viewModelScope.launch { prefs.setAudioOnlyDefault(enabled) }
+
+    fun trimCacheInBackground() {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            runCatching { CacheCleaner.trimIfNeeded(ctx) }
+        }
+    }
 
     private fun runStartupMaintenance() {
         val ctx = getApplication<Application>()

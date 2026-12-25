@@ -541,6 +541,11 @@ class MainActivity : ComponentActivity() {
         viewModel.saveCurrentProgressNow()
     }
 
+    override fun onStop() {
+        super.onStop()
+        viewModel.trimCacheInBackground()
+    }
+
     override fun onResume() {
         super.onResume()
         runCatching { AppUpdateChecker.resumePendingInstallIfReady(this) }

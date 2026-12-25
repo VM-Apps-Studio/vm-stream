@@ -29,10 +29,14 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
-private object ThumbnailCache {
+internal object ThumbnailCache {
     private const val MAX_CACHE_BYTES = 16 * 1024 * 1024 // 16 MB strict RAM cap
     val cache = object : LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun clear() {
+        cache.evictAll()
     }
 }
 

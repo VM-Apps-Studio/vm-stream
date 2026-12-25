@@ -29,8 +29,10 @@ object StreamExtractor {
     @Volatile
     private var ffmpegInitError: String? = null
 
-    private val metadataCache = object : LinkedHashMap<String, Pair<String, Int>>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, Int>>?): Boolean =
+    private const val METADATA_CACHE_TTL_MS = 20L * 60L * 1000L // 20 min TTL
+
+    private val metadataCache = object : LinkedHashMap<String, Triple<String, Int, Long>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Triple<String, Int, Long>>?): Boolean =
             size > 8
     }
 
@@ -38,6 +40,12 @@ object StreamExtractor {
         NewPipeEngine.clearCachedStream(url)
         synchronized(metadataCache) {
             metadataCache.remove(url.trim())
+        }
+    }
+
+    fun clearAllCachedMetadata() {
+        synchronized(metadataCache) {
+            metadataCache.clear()
         }
     }
 
@@ -199,7 +207,15 @@ object StreamExtractor {
         }
 
         if (useCache) {
-            val cached = synchronized(metadataCache) { metadataCache[cleanUrl] }
+            val cached = synchronized(metadataCache) {
+                val entry = metadataCache[cleanUrl]
+                if (entry != null && System.currentTimeMillis() - entry.third > METADATA_CACHE_TTL_MS) {
+                    metadataCache.remove(cleanUrl)
+                    null
+                } else {
+                    entry
+                }
+            }
             if (cached != null) {
                 val parsed = runCatching {
                     parseResolvedStream(cleanUrl, cached.first, quality, audioOnly, cached.second)
@@ -231,7 +247,7 @@ object StreamExtractor {
                     .lastOrNull { it.startsWith("{") }
                     ?: error("No playable stream metadata returned")
                 synchronized(metadataCache) {
-                    metadataCache[cleanUrl] = jsonLine to idx
+                    metadataCache[cleanUrl] = Triple(jsonLine, idx, System.currentTimeMillis())
                 }
                 parseResolvedStream(cleanUrl, jsonLine, quality, audioOnly, idx)
             }

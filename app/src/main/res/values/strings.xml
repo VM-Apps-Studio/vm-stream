@@ -156,4 +156,7 @@
     <string name="offline_badge">Offline</string>
     <string name="offline_file_missing">File not found on device</string>
     <string name="action_open_with">Open with</string>
+    <string name="action_clear_cache">Clear cache</string>
+    <string name="cache_size_subtitle">Current: %1$s · Auto-limits at 20 MB</string>
+    <string name="cache_cleared_toast">Cache cleared</string>
 </resources>

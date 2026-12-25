@@ -156,4 +156,7 @@
     <string name="offline_badge">ऑफ़लाइन</string>
     <string name="offline_file_missing">फ़ोन स्टोरेज में फ़ाइल नहीं मिली</string>
     <string name="action_open_with">बाहर खोलें</string>
+    <string name="action_clear_cache">कैश साफ़ करें</string>
+    <string name="cache_size_subtitle">मौजूदा: %1$s · 20 MB पर ऑटो-क्लीन</string>
+    <string name="cache_cleared_toast">कैश साफ़ हो गया</string>
 </resources>

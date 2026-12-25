@@ -53,6 +53,18 @@ import com.vmapps.stream.ui.StreamUiState
 import com.vmapps.stream.ui.components.VmSlimSwitch
 import com.vmapps.stream.ui.theme.VmThemeVariant
 import com.vmapps.stream.update.AppUpdateChecker
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import android.text.format.Formatter
+import android.widget.Toast
+import com.vmapps.stream.engine.CacheCleaner
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -70,6 +82,14 @@ fun SettingsScreen(
     onBack: () -> Unit,
     contentPadding: PaddingValues
 ) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var cacheBytes by remember { mutableLongStateOf(0L) }
+    var isClearingCache by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        cacheBytes = CacheCleaner.getCacheSizeBytes(ctx)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -353,6 +373,29 @@ fun SettingsScreen(
             color = MaterialTheme.colorScheme.surfaceContainerLow
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsActionRow(
+                    icon = Icons.Rounded.CleaningServices,
+                    title = stringResource(R.string.action_clear_cache),
+                    subtitle = stringResource(
+                        R.string.cache_size_subtitle,
+                        Formatter.formatShortFileSize(ctx, cacheBytes)
+                    ),
+                    isBusy = isClearingCache,
+                    onClick = {
+                        if (!isClearingCache) {
+                            scope.launch {
+                                isClearingCache = true
+                                cacheBytes = CacheCleaner.clearAllCache(ctx)
+                                isClearingCache = false
+                                Toast.makeText(
+                                    ctx,
+                                    ctx.getString(R.string.cache_cleared_toast),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    }
+                )
                 InfoRow(
                     label = stringResource(R.string.version_label),
                     value = stringResource(R.string.version_format, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
