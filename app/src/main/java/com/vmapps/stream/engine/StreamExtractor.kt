@@ -1,11 +1,6 @@
 package com.vmapps.stream.engine
 
-import android.content.ContentValues
 import android.content.Context
-import android.media.MediaScannerConnection
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import com.vmapps.stream.data.DownloadOption
 import com.yausername.ffmpeg.FFmpeg
 import java.io.File
@@ -228,7 +223,7 @@ object StreamExtractor {
                     addOption("--no-check-certificates")
                     applyRuntimeOptions(context, playerClientArg = clientArg, clearCache = idx > 0)
                 }
-                val response = withTimeoutOrNull(14_000L) {
+                val response = withTimeoutOrNull(10_000L) {
                     YoutubeDL.getInstance().execute(request)
                 } ?: error("Stream lookup timed out")
                 val jsonLine = response.out.lineSequence()
@@ -356,35 +351,6 @@ object StreamExtractor {
         val rawMsg = lastError?.message?.trim().orEmpty()
         val detail = if (rawMsg.isNotBlank()) rawMsg.take(260) else "Download failed (unknown error)"
         Result.failure(IllegalStateException(detail))
-    }
-
-    private fun saveToPublicDownloads(context: Context, source: File, mimeType: String) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, source.name)
-                put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/VM Stream")
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
-            val resolver = context.contentResolver
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: error("Unable to create file in Downloads")
-            resolver.openOutputStream(uri)?.use { out ->
-                source.inputStream().use { input -> input.copyTo(out) }
-            } ?: error("Unable to write downloaded file")
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-        } else {
-            @Suppress("DEPRECATION")
-            val destDir = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "VM Stream"
-            ).apply { mkdirs() }
-            val dest = File(destDir, source.name)
-            source.copyTo(dest, overwrite = true)
-            MediaScannerConnection.scanFile(context, arrayOf(dest.absolutePath), arrayOf(mimeType), null)
-        }
     }
 
     private fun parseResolvedStream(

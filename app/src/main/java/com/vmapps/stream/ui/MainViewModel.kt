@@ -32,6 +32,7 @@ import com.vmapps.stream.service.PlaybackService
 import com.vmapps.stream.update.AppUpdateChecker
 import com.vmapps.stream.update.AppUpdateInfo
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -227,6 +228,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.value = _uiState.value.copy(results = list, isSearching = false)
                 }
                 .onFailure { err ->
+                    if (!isActive || err is kotlinx.coroutines.CancellationException) return@onFailure
                     _uiState.value = _uiState.value.copy(
                         isSearching = false,
                         errorMessage = err.message ?: "Search failed"
@@ -259,6 +261,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             StreamExtractor.resolveStream(ctx, url, targetQuality, forceAudioOnly, clientIndex, useCache)
                 .onSuccess { resolved ->
+                    if (!isActive) return@onSuccess
                     val savedPos = if (resumePositionMs == 0L) {
                         historyStore.getSavedPosition(resolved.sourceUrl)
                     } else 0L
@@ -354,8 +357,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             thumbnailUrl = task.thumbnailUrl,
             isOffline = true
         )
-        PlaybackService.loadAndPlay(ctx, resolved, 0L)
         playJob?.cancel()
+        PlaybackService.loadAndPlay(ctx, resolved, 0L)
         _uiState.value = _uiState.value.copy(
             showDownloads = false,
             selectedTab = 1,

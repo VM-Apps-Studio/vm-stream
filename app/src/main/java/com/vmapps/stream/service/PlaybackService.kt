@@ -3,6 +3,8 @@ package com.vmapps.stream.service
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -84,6 +86,8 @@ class PlaybackService : MediaSessionService() {
 
     private var player: ExoPlayer? = null
     private var mediaSession: MediaSession? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var bufferingWatchdog: Runnable? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -94,10 +98,10 @@ class PlaybackService : MediaSessionService() {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 25_000,
-                /* maxBufferMs = */ 50_000,
-                /* bufferForPlaybackMs = */ 2_500,
-                /* bufferForPlaybackAfterRebufferMs = */ 5_000
+                /* minBufferMs = */ 20_000,
+                /* maxBufferMs = */ 45_000,
+                /* bufferForPlaybackMs = */ 1_500,
+                /* bufferForPlaybackAfterRebufferMs = */ 3_500
             )
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
@@ -119,7 +123,32 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                PlaybackHolder.updateBuffering(playbackState == Player.STATE_BUFFERING)
+                val isBuf = playbackState == Player.STATE_BUFFERING
+                PlaybackHolder.updateBuffering(isBuf)
+                bufferingWatchdog?.let { mainHandler.removeCallbacks(it) }
+                bufferingWatchdog = null
+                if (isBuf) {
+                    val watchdog = Runnable {
+                        val cur = PlaybackHolder.currentStream.value
+                        val fb = cur?.fallbackProgressiveUrl
+                        if (cur != null && cur.isMerged && !fb.isNullOrBlank() &&
+                            PlaybackHolder.fallbackTriedForUrl != cur.sourceUrl &&
+                            exoPlayer.playbackState == Player.STATE_BUFFERING
+                        ) {
+                            PlaybackHolder.fallbackTriedForUrl = cur.sourceUrl
+                            val downgraded = cur.copy(
+                                videoUrl = fb,
+                                audioUrl = null,
+                                fallbackProgressiveUrl = null,
+                                isMerged = false,
+                                qualityLabel = "Direct"
+                            )
+                            playOnPlayer(exoPlayer, downgraded, exoPlayer.currentPosition.coerceAtLeast(0L))
+                        }
+                    }
+                    bufferingWatchdog = watchdog
+                    mainHandler.postDelayed(watchdog, 9_000L)
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -183,6 +212,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        bufferingWatchdog?.let { mainHandler.removeCallbacks(it) }
+        bufferingWatchdog = null
         PlaybackHolder.attach(null)
         PlaybackHolder.updatePlaying(false)
         mediaSession?.run {
@@ -208,7 +239,7 @@ class PlaybackService : MediaSessionService() {
         }
 
         private const val DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+            com.vmapps.stream.engine.NewPipeDownloader.USER_AGENT
 
         private val BLOCKED_HEADERS = setOf(
             "accept-encoding", "connection", "host", "content-length", "range", "transfer-encoding"
