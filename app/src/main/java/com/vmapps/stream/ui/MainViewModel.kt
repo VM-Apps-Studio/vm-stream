@@ -79,6 +79,11 @@ data class StreamUiState(
     val activeChannel: ChannelProfile? = null,
     val isLoadingChannel: Boolean = false,
     val isLoadingMoreChannel: Boolean = false,
+    val hasMoreSearchResults: Boolean = false,
+    val isLoadingMoreSearch: Boolean = false,
+    val activePlaylistUrl: String? = null,
+    val hasMorePlaylistVideos: Boolean = false,
+    val isLoadingMorePlaylist: Boolean = false,
     val channelError: String? = null,
     val activePlaylistName: String? = null,
     val activePlaylistVideos: List<StreamSearchResult> = emptyList(),
@@ -221,11 +226,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 query = query,
                 isSearching = true,
                 hasSearched = true,
+                hasMoreSearchResults = false,
+                isLoadingMoreSearch = false,
                 errorMessage = null
             )
             StreamExtractor.searchByPlatform(ctx, query, _uiState.value.searchPlatform)
                 .onSuccess { list ->
-                    _uiState.value = _uiState.value.copy(results = list, isSearching = false)
+                    _uiState.value = _uiState.value.copy(
+                        results = list,
+                        isSearching = false,
+                        hasMoreSearchResults = NewPipeEngine.hasMoreSearchResults(),
+                        isLoadingMoreSearch = false
+                    )
                 }
                 .onFailure { err ->
                     if (!isActive || err is kotlinx.coroutines.CancellationException) return@onFailure
@@ -233,6 +245,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         isSearching = false,
                         errorMessage = err.message ?: "Search failed"
                     )
+                }
+        }
+    }
+
+    fun loadMoreSearchResults() {
+        val st = _uiState.value
+        if (st.isLoadingMoreSearch || st.isSearching || !st.hasMoreSearchResults || st.results.size >= 250) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingMoreSearch = true)
+            NewPipeEngine.searchMore()
+                .onSuccess { (extra, hasMore) ->
+                    val merged = (_uiState.value.results + extra).distinctBy { it.url }.take(250)
+                    _uiState.value = _uiState.value.copy(
+                        results = merged,
+                        hasMoreSearchResults = hasMore && merged.size < 250,
+                        isLoadingMoreSearch = false
+                    )
+                }
+                .onFailure {
+                    _uiState.value = _uiState.value.copy(isLoadingMoreSearch = false)
                 }
         }
     }
@@ -768,7 +800,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadMoreChannelVideos() {
         val ch = _uiState.value.activeChannel ?: return
-        if (_uiState.value.isLoadingMoreChannel || !ch.hasMoreVideos) return
+        if (_uiState.value.isLoadingMoreChannel || !ch.hasMoreVideos || ch.videos.size >= 300) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoadingMoreChannel = true)
             NewPipeEngine.loadMoreChannelVideos(ch.url, ch.name)
@@ -788,14 +820,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun openPlaylist(playlistUrl: String, playlistName: String) {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
+                activePlaylistUrl = playlistUrl,
                 activePlaylistName = playlistName,
                 activePlaylistVideos = emptyList(),
+                hasMorePlaylistVideos = false,
+                isLoadingMorePlaylist = false,
                 isLoadingPlaylist = true
             )
             NewPipeEngine.loadPlaylistVideos(playlistUrl)
-                .onSuccess { videos ->
+                .onSuccess { (videos, hasMore) ->
                     _uiState.value = _uiState.value.copy(
                         activePlaylistVideos = videos,
+                        hasMorePlaylistVideos = hasMore,
                         isLoadingPlaylist = false
                     )
                 }
@@ -805,10 +841,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun loadMorePlaylistVideos() {
+        val st = _uiState.value
+        val plUrl = st.activePlaylistUrl ?: return
+        if (st.isLoadingMorePlaylist || st.isLoadingPlaylist || !st.hasMorePlaylistVideos || st.activePlaylistVideos.size >= 300) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingMorePlaylist = true)
+            NewPipeEngine.loadMorePlaylistVideos(plUrl)
+                .onSuccess { (extra, hasMore) ->
+                    val merged = (_uiState.value.activePlaylistVideos + extra).distinctBy { it.url }.take(300)
+                    _uiState.value = _uiState.value.copy(
+                        activePlaylistVideos = merged,
+                        hasMorePlaylistVideos = hasMore && merged.size < 300,
+                        isLoadingMorePlaylist = false
+                    )
+                }
+                .onFailure {
+                    _uiState.value = _uiState.value.copy(isLoadingMorePlaylist = false)
+                }
+        }
+    }
+
     fun closePlaylist() {
         _uiState.value = _uiState.value.copy(
+            activePlaylistUrl = null,
             activePlaylistName = null,
             activePlaylistVideos = emptyList(),
+            hasMorePlaylistVideos = false,
+            isLoadingMorePlaylist = false,
             isLoadingPlaylist = false
         )
     }
@@ -819,8 +879,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isLoadingChannel = false,
             isLoadingMoreChannel = false,
             channelError = null,
+            activePlaylistUrl = null,
             activePlaylistName = null,
             activePlaylistVideos = emptyList(),
+            hasMorePlaylistVideos = false,
+            isLoadingMorePlaylist = false,
             isLoadingPlaylist = false
         )
     }

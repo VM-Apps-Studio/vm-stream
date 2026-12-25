@@ -238,6 +238,7 @@ class MainActivity : ComponentActivity() {
                                             Toast.LENGTH_SHORT
                                         ).show()
                                     },
+                                    onLoadMore = viewModel::loadMoreSearchResults,
                                     contentPadding = contentPadding
                                 )
                                 1 -> PlayerScreen(
@@ -325,6 +326,9 @@ class MainActivity : ComponentActivity() {
                                     bottomInset = if (showMini) 84.dp else 16.dp,
                                     onBack = viewModel::closeChannel,
                                     onLoadMore = viewModel::loadMoreChannelVideos,
+                                    hasMorePlaylistVideos = uiState.hasMorePlaylistVideos,
+                                    isLoadingMorePlaylist = uiState.isLoadingMorePlaylist,
+                                    onLoadMorePlaylist = viewModel::loadMorePlaylistVideos,
                                     onOpenPlaylist = viewModel::openPlaylist,
                                     onClosePlaylist = viewModel::closePlaylist,
                                     onPlayVideo = { url ->

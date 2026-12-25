@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -98,6 +101,7 @@ fun HomeSearchScreen(
     onPlayClipboardVideo: () -> Unit,
     onDismissClipboard: () -> Unit,
     onClipboardError: () -> Unit,
+    onLoadMore: () -> Unit = {},
     contentPadding: PaddingValues
 ) {
     val clipboard = LocalClipboardManager.current
@@ -472,7 +476,22 @@ fun HomeSearchScreen(
                 },
                 modifier = Modifier.weight(1f)
             ) {
+                val searchListState = rememberLazyListState()
+                LaunchedEffect(searchListState, state.results.size, state.hasMoreSearchResults, state.isLoadingMoreSearch) {
+                    snapshotFlow {
+                        val last = searchListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        val total = searchListState.layoutInfo.totalItemsCount
+                        total > 0 && last >= total - 3
+                    }
+                        .distinctUntilChanged()
+                        .collect { nearEnd ->
+                            if (nearEnd && state.hasMoreSearchResults && !state.isLoadingMoreSearch) {
+                                onLoadMore()
+                            }
+                        }
+                }
                 LazyColumn(
+                    state = searchListState,
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 24.dp)
@@ -483,6 +502,22 @@ fun HomeSearchScreen(
                             onPlayVideo = { onPlayVideo(item.url) },
                             onPlayAudio = { onPlayAudio(item.url) }
                         )
+                    }
+                    if (state.isLoadingMoreSearch) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
                 }
             }

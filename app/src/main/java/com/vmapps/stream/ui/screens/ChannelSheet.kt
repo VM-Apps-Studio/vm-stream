@@ -15,6 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -64,6 +68,9 @@ fun ChannelOverlay(
     bottomInset: Dp = 16.dp,
     onBack: () -> Unit,
     onLoadMore: () -> Unit,
+    hasMorePlaylistVideos: Boolean = false,
+    isLoadingMorePlaylist: Boolean = false,
+    onLoadMorePlaylist: () -> Unit = {},
     onOpenPlaylist: (String, String) -> Unit,
     onClosePlaylist: () -> Unit,
     onPlayVideo: (String) -> Unit,
@@ -158,7 +165,22 @@ fun ChannelOverlay(
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                 } else {
+                    val plListState = rememberLazyListState()
+                    LaunchedEffect(plListState, activePlaylistVideos.size, hasMorePlaylistVideos, isLoadingMorePlaylist) {
+                        snapshotFlow {
+                            val last = plListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                            val total = plListState.layoutInfo.totalItemsCount
+                            total > 0 && last >= total - 3
+                        }
+                            .distinctUntilChanged()
+                            .collect { nearEnd ->
+                                if (nearEnd && hasMorePlaylistVideos && !isLoadingMorePlaylist) {
+                                    onLoadMorePlaylist()
+                                }
+                            }
+                    }
                     LazyColumn(
+                        state = plListState,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -167,6 +189,16 @@ fun ChannelOverlay(
                     ) {
                         itemsIndexed(activePlaylistVideos, key = { idx, item -> "${item.url}_${idx}" }) { _, item ->
                             ChannelVideoRow(item = item, onClick = { onPlayVideo(item.url) })
+                        }
+                        if (isLoadingMorePlaylist) {
+                            item {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                }
+                            }
                         }
                         item { Spacer(modifier = Modifier.height(bottomInset + 12.dp)) }
                     }
@@ -327,7 +359,22 @@ fun ChannelOverlay(
                     onRefresh = onRefresh,
                     modifier = Modifier.fillMaxWidth().weight(1f)
                 ) {
+                val chListState = rememberLazyListState()
+                LaunchedEffect(chListState, displayedVideos.size, channel.hasMoreVideos, isLoadingMore) {
+                    snapshotFlow {
+                        val last = chListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        val total = chListState.layoutInfo.totalItemsCount
+                        total > 0 && last >= total - 3
+                    }
+                        .distinctUntilChanged()
+                        .collect { nearEnd ->
+                            if (nearEnd && channel.hasMoreVideos && !isLoadingMore) {
+                                onLoadMore()
+                            }
+                        }
+                }
                 LazyColumn(
+                    state = chListState,
                     modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
