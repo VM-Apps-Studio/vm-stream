@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import android.view.ScaleGestureDetector
 import kotlin.math.abs
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FastForward
 import android.view.MotionEvent
@@ -226,8 +225,12 @@ fun PlayerScreen(
     val latestZoomFillLabel by rememberUpdatedState(zoomFillLabel)
     val latestZoomOrigLabel by rememberUpdatedState(zoomOrigLabel)
 
-    val sharedPlayerView = remember {
-        movableContentOf { activePlayer: ExoPlayer ->
+    if (inFullscreen && stream != null && !stream.isAudioOnly && player != null) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
@@ -240,7 +243,7 @@ fun PlayerScreen(
                                 controlsVisible = (visibility == View.VISIBLE)
                             }
                         )
-                        resizeMode = if (latestIsVerticalVideo || (latestInFullscreen && latestZoomToFill)) {
+                        resizeMode = if (latestIsVerticalVideo || latestZoomToFill) {
                             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         } else {
                             AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -249,7 +252,7 @@ fun PlayerScreen(
                             ctx,
                             object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
                                 override fun onScale(detector: ScaleGestureDetector): Boolean {
-                                    if (latestInFullscreen && !latestIsVerticalVideo) {
+                                    if (!latestIsVerticalVideo) {
                                         if (detector.scaleFactor > 1.08f && !latestZoomToFill) {
                                             zoomToFill = true
                                             zoomToastText = latestZoomFillLabel
@@ -280,35 +283,28 @@ fun PlayerScreen(
                                     val startY = e1?.y ?: return false
                                     val diffY = e2.y - startY
                                     val diffX = e2.x - e1.x
-                                    if (abs(diffY) > abs(diffX) * 1.3f && abs(velocityY) > abs(velocityX)) {
-                                        if (latestInFullscreen && diffY > 100f && velocityY > 650f) {
-                                            latestOnFullscreenChanged(false)
-                                            return true
-                                        } else if (!latestInFullscreen && diffY < -100f && velocityY < -650f) {
-                                            latestOnFullscreenChanged(true)
-                                            return true
-                                        }
+                                    if (diffY > 100f && abs(diffY) > abs(diffX) * 1.3f && velocityY > 650f && abs(velocityY) > abs(velocityX)) {
+                                        latestOnFullscreenChanged(false)
+                                        return true
                                     }
                                     return false
                                 }
                             }
                         )
                         setOnTouchListener { _, event ->
-                            if (latestInFullscreen) {
-                                scaleDetector.onTouchEvent(event)
-                            }
+                            scaleDetector.onTouchEvent(event)
                             val gestureHandled = gestureDetector.onTouchEvent(event)
-                            (latestInFullscreen && event.pointerCount > 1) || gestureHandled
+                            event.pointerCount > 1 || gestureHandled
                         }
-                        this.player = activePlayer
+                        this.player = player
                         findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                     }
                 },
                 update = { view ->
-                    if (view.player != activePlayer) {
-                        view.player = activePlayer
+                    if (view.player != player) {
+                        view.player = player
                     }
-                    val targetMode = if (latestIsVerticalVideo || (latestInFullscreen && latestZoomToFill)) {
+                    val targetMode = if (isVerticalVideo || zoomToFill) {
                         AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     } else {
                         AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -318,19 +314,11 @@ fun PlayerScreen(
                     }
                 },
                 onRelease = { view ->
-                    view.player = null
+                    if (view.player == player) {
+                        view.player = null
+                    }
                 }
             )
-        }
-    }
-
-    if (inFullscreen && stream != null && !stream.isAudioOnly && player != null) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-        ) {
-            sharedPlayerView(player)
             DoubleTapSeekOverlay(
                 isForward = seekOverlayIsForward,
                 accumulatedSeconds = seekOverlayAccumulatedSec,
@@ -707,7 +695,75 @@ fun PlayerScreen(
                         }
                     }
                 } else if (player != null) {
-                    sharedPlayerView(player)
+                    AndroidView(
+                        modifier = Modifier.fillMaxSize(),
+                        factory = { ctx ->
+                            (LayoutInflater.from(ctx).inflate(R.layout.vm_player_view, null, false) as PlayerView).apply {
+                                useController = true
+                                controllerAutoShow = true
+                                controllerShowTimeoutMs = 3000
+                                setControllerVisibilityListener(
+                                    PlayerView.ControllerVisibilityListener { visibility ->
+                                        controlsVisible = (visibility == View.VISIBLE)
+                                    }
+                                )
+                                resizeMode = if (latestIsVerticalVideo) {
+                                    AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                } else {
+                                    AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                }
+                                val gestureDetector = GestureDetector(
+                                    ctx,
+                                    object : GestureDetector.SimpleOnGestureListener() {
+                                        override fun onDoubleTap(e: MotionEvent): Boolean {
+                                            val forward = e.x >= (width.coerceAtLeast(1) / 2f)
+                                            latestTriggerDoubleTapSeek(forward)
+                                            return true
+                                        }
+
+                                        override fun onFling(
+                                            e1: MotionEvent?,
+                                            e2: MotionEvent,
+                                            velocityX: Float,
+                                            velocityY: Float
+                                        ): Boolean {
+                                            val startY = e1?.y ?: return false
+                                            val diffY = e2.y - startY
+                                            val diffX = e2.x - e1.x
+                                            if (diffY < -100f && abs(diffY) > abs(diffX) * 1.3f && velocityY < -650f && abs(velocityY) > abs(velocityX)) {
+                                                latestOnFullscreenChanged(true)
+                                                return true
+                                            }
+                                            return false
+                                        }
+                                    }
+                                )
+                                setOnTouchListener { _, event ->
+                                    gestureDetector.onTouchEvent(event)
+                                }
+                                this.player = player
+                                findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
+                            }
+                        },
+                        update = { view ->
+                            if (view.player != player) {
+                                view.player = player
+                            }
+                            val targetMode = if (isVerticalVideo) {
+                                AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            } else {
+                                AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            }
+                            if (view.resizeMode != targetMode) {
+                                view.resizeMode = targetMode
+                            }
+                        },
+                        onRelease = { view ->
+                            if (view.player == player) {
+                                view.player = null
+                            }
+                        }
+                    )
                     DoubleTapSeekOverlay(
                         isForward = seekOverlayIsForward,
                         accumulatedSeconds = seekOverlayAccumulatedSec,
