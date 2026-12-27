@@ -1,5 +1,6 @@
 package com.vmapps.stream.ui.components
 
+import android.view.LayoutInflater
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.core.spring
@@ -166,7 +167,7 @@ fun FloatingVideoMiniPlayer(
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
-                        PlayerView(ctx).apply {
+                        (LayoutInflater.from(ctx).inflate(R.layout.vm_player_view, null, false) as PlayerView).apply {
                             useController = false
                             resizeMode = if (isVerticalVideo) {
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -187,6 +188,11 @@ fun FloatingVideoMiniPlayer(
                         }
                         if (view.resizeMode != targetMode) {
                             view.resizeMode = targetMode
+                        }
+                    },
+                    onRelease = { view ->
+                        if (view.player == player) {
+                            view.player = null
                         }
                     }
                 )

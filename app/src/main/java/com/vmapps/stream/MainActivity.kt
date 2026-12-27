@@ -283,6 +283,7 @@ class MainActivity : ComponentActivity() {
                                     onSetSleepTimer = viewModel::setSleepTimer,
                                     onStartDownload = { opt, mp3 -> currentStream?.let { s -> viewModel.startDownload(s, opt, mp3) } },
                                     onPlayRelated = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
+                                    onLoadMoreRelated = viewModel::loadMoreRelatedVideos,
                                     onOpenSearch = { viewModel.selectTab(0) },
                                     onOpenDownloads = viewModel::openDownloads,
                                     onOpenSettings = { viewModel.selectTab(2) },

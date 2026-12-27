@@ -239,9 +239,19 @@ object StreamExtractor {
                     addOption("--no-check-certificates")
                     applyRuntimeOptions(context, playerClientArg = clientArg, clearCache = idx > 0)
                 }
-                val response = withTimeoutOrNull(10_000L) {
-                    YoutubeDL.getInstance().execute(request)
-                } ?: error("Stream lookup timed out")
+                val resolveProcId = "vm-resolve-${UUID.randomUUID()}"
+                val response = try {
+                    withTimeoutOrNull(10_000L) {
+                        YoutubeDL.getInstance().execute(request, resolveProcId)
+                    }
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    runCatching { YoutubeDL.getInstance().destroyProcessById(resolveProcId) }
+                    throw ce
+                }
+                if (response == null) {
+                    runCatching { YoutubeDL.getInstance().destroyProcessById(resolveProcId) }
+                    error("Stream lookup timed out")
+                }
                 val jsonLine = response.out.lineSequence()
                     .map { it.trim() }
                     .lastOrNull { it.startsWith("{") }

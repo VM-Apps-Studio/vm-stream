@@ -52,6 +52,54 @@ object NewPipeEngine {
 
     fun hasMoreSearchResults(): Boolean = lastSearchNextPage != null && lastSearchHandler != null
 
+    @Volatile private var relatedSearchHandler: SearchQueryHandler? = null
+    @Volatile private var relatedSearchNextPage: Page? = null
+    @Volatile private var relatedSearchQuery: String = ""
+
+    suspend fun fetchMoreRelated(
+        query: String,
+        reset: Boolean
+    ): Result<Pair<List<StreamSearchResult>, Boolean>> = withContext(Dispatchers.IO) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isBlank()) return@withContext Result.success(emptyList<StreamSearchResult>() to false)
+        runCatching {
+            ensureInitialized()
+            val yt = ServiceList.YouTube
+            val items: List<StreamInfoItem>
+            val hasMore: Boolean
+            if (reset || relatedSearchQuery != cleanQuery || relatedSearchHandler == null || relatedSearchNextPage == null) {
+                val qh = yt.searchQHFactory.fromQuery(cleanQuery)
+                val info = SearchInfo.getInfo(yt, qh)
+                relatedSearchQuery = cleanQuery
+                relatedSearchHandler = qh
+                hasMore = info.hasNextPage()
+                relatedSearchNextPage = if (hasMore) info.nextPage else null
+                items = info.relatedItems.filterIsInstance<StreamInfoItem>()
+            } else {
+                val qh = relatedSearchHandler ?: return@runCatching emptyList<StreamSearchResult>() to false
+                val page = relatedSearchNextPage ?: return@runCatching emptyList<StreamSearchResult>() to false
+                val more = SearchInfo.getMoreItems(yt, qh, page)
+                hasMore = more.hasNextPage()
+                relatedSearchNextPage = if (hasMore) more.nextPage else null
+                items = more.items.filterIsInstance<StreamInfoItem>()
+            }
+            val mapped = items.map { item ->
+                val thumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
+                StreamSearchResult(
+                    id = item.url.substringAfter("v=", item.url).substringBefore("&"),
+                    title = item.name.orEmpty(),
+                    uploader = item.uploaderName.orEmpty().ifBlank { "YouTube" },
+                    durationSec = item.duration.coerceAtLeast(0L),
+                    url = item.url,
+                    sourceHost = "YouTube",
+                    thumbnailUrl = thumb,
+                    viewCount = item.viewCount
+                )
+            }
+            mapped to hasMore
+        }
+    }
+
     private const val STREAM_CACHE_TTL_MS = 20L * 60L * 1000L // 20 min TTL to avoid expired 403 URLs
 
     private val streamCache = object : LinkedHashMap<String, Pair<StreamInfo, Long>>(8, 0.75f, true) {
@@ -233,7 +281,6 @@ object NewPipeEngine {
         val thumb = info.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
         val related = info.relatedItems
             .filterIsInstance<StreamInfoItem>()
-            .take(12)
             .map { item ->
                 val rThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
                 StreamSearchResult(

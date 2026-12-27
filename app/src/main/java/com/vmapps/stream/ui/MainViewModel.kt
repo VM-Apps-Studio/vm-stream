@@ -84,6 +84,8 @@ data class StreamUiState(
     val activePlaylistUrl: String? = null,
     val hasMorePlaylistVideos: Boolean = false,
     val isLoadingMorePlaylist: Boolean = false,
+    val hasMoreRelated: Boolean = true,
+    val isLoadingMoreRelated: Boolean = false,
     val channelError: String? = null,
     val activePlaylistName: String? = null,
     val activePlaylistVideos: List<StreamSearchResult> = emptyList(),
@@ -212,6 +214,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun selectSearchPlatform(platform: SearchPlatform) {
         if (_uiState.value.searchPlatform == platform) return
         suggestionJob?.cancel()
+        searchJob?.cancel()
         _uiState.value = _uiState.value.copy(searchPlatform = platform, results = emptyList(), searchSuggestions = emptyList(), errorMessage = null)
         val q = _uiState.value.query.trim()
         if (q.isNotBlank() && !UrlHelper.isLikelyUrl(q)) {
@@ -219,9 +222,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private var searchJob: Job? = null
+
     fun searchYouTube(query: String) {
         val ctx = getApplication<Application>()
-        viewModelScope.launch {
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 query = query,
                 isSearching = true,
@@ -232,6 +238,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             StreamExtractor.searchByPlatform(ctx, query, _uiState.value.searchPlatform)
                 .onSuccess { list ->
+                    if (!isActive) return@onSuccess
                     _uiState.value = _uiState.value.copy(
                         results = list,
                         isSearching = false,
@@ -270,6 +277,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private var playJob: Job? = null
+    private var relatedJob: Job? = null
+    private var relatedSeededForUrl: String? = null
 
     fun playUrl(
         url: String,
@@ -283,6 +292,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val targetQuality = qualityOverride ?: _uiState.value.activeQuality
         val targetMode = if (forceAudioOnly) StreamMode.AUDIO else StreamMode.VIDEO
         playJob?.cancel()
+        relatedJob?.cancel()
+        relatedSeededForUrl = null
         playJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isExtracting = true,
@@ -327,6 +338,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         loadingUrl = null,
                         selectedTab = 1,
                         searchPlatform = detectedPlatform,
+                        hasMoreRelated = !resolved.isOffline,
+                        isLoadingMoreRelated = false,
                         resumeToastText = resumeLabel
                     )
                     if (resolved.relatedItems.isEmpty() && resolved.title.isNotBlank()) {
@@ -349,6 +362,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         loadingUrl = null,
                         errorMessage = err.message ?: "Unable to resolve stream"
                     )
+                }
+        }
+    }
+
+    fun loadMoreRelatedVideos() {
+        val cur = PlaybackHolder.currentStream.value ?: return
+        if (cur.isOffline || cur.title.isBlank()) return
+        val st = _uiState.value
+        if (st.isLoadingMoreRelated || !st.hasMoreRelated || cur.relatedItems.size >= 120) return
+        val targetUrl = cur.sourceUrl
+        val isReset = relatedSeededForUrl != targetUrl
+        val query = cur.title.take(45)
+        relatedJob?.cancel()
+        relatedJob = viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoadingMoreRelated = true)
+            NewPipeEngine.fetchMoreRelated(query, reset = isReset)
+                .onSuccess { (extra, hasMore) ->
+                    if (!isActive || PlaybackHolder.currentStream.value?.sourceUrl != targetUrl) return@onSuccess
+                    relatedSeededForUrl = targetUrl
+                    PlaybackHolder.currentStream.value?.let { latest ->
+                        val merged = (latest.relatedItems + extra)
+                            .filter { it.url != targetUrl }
+                            .distinctBy { it.url }
+                            .take(120)
+                        PlaybackHolder.updateStream(latest.copy(relatedItems = merged))
+                        _uiState.value = _uiState.value.copy(
+                            hasMoreRelated = hasMore && merged.size < 120,
+                            isLoadingMoreRelated = false
+                        )
+                    }
+                }
+                .onFailure {
+                    if (!isActive) return@onFailure
+                    _uiState.value = _uiState.value.copy(isLoadingMoreRelated = false)
                 }
         }
     }

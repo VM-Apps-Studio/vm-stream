@@ -2,6 +2,7 @@ package com.vmapps.stream.ui.screens
 
 import android.os.Build
 import android.text.Html
+import android.view.LayoutInflater
 import android.view.View
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,6 +26,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import android.view.ScaleGestureDetector
+import androidx.compose.material.icons.rounded.FitScreen
+import androidx.compose.material.icons.rounded.ZoomOutMap
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import android.widget.Toast
@@ -122,6 +129,7 @@ fun PlayerScreen(
     onSetSleepTimer: (Int) -> Unit,
     onStartDownload: (DownloadOption, Boolean) -> Unit,
     onPlayRelated: (String) -> Unit,
+    onLoadMoreRelated: () -> Unit = {},
     onOpenSearch: () -> Unit,
     onOpenDownloads: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
@@ -168,6 +176,16 @@ fun PlayerScreen(
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var descriptionExpanded by remember(stream?.sourceUrl) { mutableStateOf(false) }
+    var zoomToFill by remember(stream?.sourceUrl) { mutableStateOf(false) }
+    var zoomToastText by remember { mutableStateOf<String?>(null) }
+    val zoomFillLabel = stringResource(R.string.zoom_to_fill)
+    val zoomOrigLabel = stringResource(R.string.zoom_original)
+    LaunchedEffect(zoomToastText) {
+        if (zoomToastText != null) {
+            delay(1400L)
+            zoomToastText = null
+        }
+    }
 
     if (inFullscreen && stream != null && !stream.isAudioOnly && player != null) {
         Box(
@@ -178,7 +196,7 @@ fun PlayerScreen(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
+                    (LayoutInflater.from(ctx).inflate(R.layout.vm_player_view, null, false) as PlayerView).apply {
                         useController = true
                         controllerAutoShow = true
                         controllerShowTimeoutMs = 3000
@@ -187,10 +205,32 @@ fun PlayerScreen(
                                 controlsVisible = (visibility == View.VISIBLE)
                             }
                         )
-                        resizeMode = if (isVerticalVideo) {
+                        resizeMode = if (isVerticalVideo || zoomToFill) {
                             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         } else {
                             AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        }
+                        val scaleDetector = ScaleGestureDetector(
+                            ctx,
+                            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                                    if (!isVerticalVideo) {
+                                        if (detector.scaleFactor > 1.08f && !zoomToFill) {
+                                            zoomToFill = true
+                                            zoomToastText = zoomFillLabel
+                                        } else if (detector.scaleFactor < 0.92f && zoomToFill) {
+                                            zoomToFill = false
+                                            zoomToastText = zoomOrigLabel
+                                        }
+                                    }
+                                    return true
+                                }
+                            }
+                        )
+                        setOnTouchListener { _, event ->
+                            scaleDetector.onTouchEvent(event)
+                            // Return true only while multi-finger pinching so single-tap controls still work
+                            event.pointerCount > 1
                         }
                         this.player = player
                         findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
@@ -200,13 +240,18 @@ fun PlayerScreen(
                     if (view.player != player) {
                         view.player = player
                     }
-                    val targetMode = if (isVerticalVideo) {
+                    val targetMode = if (isVerticalVideo || zoomToFill) {
                         AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     } else {
                         AspectRatioFrameLayout.RESIZE_MODE_FIT
                     }
                     if (view.resizeMode != targetMode) {
                         view.resizeMode = targetMode
+                    }
+                },
+                onRelease = { view ->
+                    if (view.player == player) {
+                        view.player = null
                     }
                 }
             )
@@ -217,6 +262,27 @@ fun PlayerScreen(
                 )
             }
             androidx.compose.animation.AnimatedVisibility(
+                visible = zoomToastText != null,
+                enter = fadeIn(tween(140)),
+                exit = fadeOut(tween(240)),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 20.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Color.Black.copy(alpha = 0.72f)
+                ) {
+                    Text(
+                        text = zoomToastText.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    )
+                }
+            }
+            androidx.compose.animation.AnimatedVisibility(
                 visible = controlsVisible,
                 enter = fadeIn(tween(180)),
                 exit = fadeOut(tween(220)),
@@ -224,21 +290,45 @@ fun PlayerScreen(
                     .align(Alignment.TopEnd)
                     .padding(16.dp)
             ) {
-                Surface(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .clickable { onFullscreenChanged(false) },
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.55f)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.FullscreenExit,
-                            contentDescription = stringResource(R.string.action_fullscreen),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!isVerticalVideo) {
+                        Surface(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    zoomToFill = !zoomToFill
+                                    zoomToastText = if (zoomToFill) zoomFillLabel else zoomOrigLabel
+                                },
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (zoomToFill) Icons.Rounded.FitScreen else Icons.Rounded.ZoomOutMap,
+                                    contentDescription = stringResource(R.string.action_toggle_zoom),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .clickable { onFullscreenChanged(false) },
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.FullscreenExit,
+                                contentDescription = stringResource(R.string.action_fullscreen),
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -250,6 +340,19 @@ fun PlayerScreen(
     var relatedChannelOnly by remember(stream?.sourceUrl) { mutableStateOf(false) }
     LaunchedEffect(stream?.sourceUrl) {
         detailsScrollState.scrollTo(0)
+    }
+    LaunchedEffect(detailsScrollState, stream?.sourceUrl, stream?.relatedItems?.size, state.hasMoreRelated, state.isLoadingMoreRelated) {
+        if (stream != null && !stream.isOffline && stream.relatedItems.isNotEmpty()) {
+            snapshotFlow {
+                detailsScrollState.maxValue > 0 && detailsScrollState.value >= detailsScrollState.maxValue - 360
+            }
+                .distinctUntilChanged()
+                .collect { nearEnd ->
+                    if (nearEnd && state.hasMoreRelated && !state.isLoadingMoreRelated) {
+                        onLoadMoreRelated()
+                    }
+                }
+        }
     }
 
     Column(
@@ -515,7 +618,7 @@ fun PlayerScreen(
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
-                            PlayerView(ctx).apply {
+                            (LayoutInflater.from(ctx).inflate(R.layout.vm_player_view, null, false) as PlayerView).apply {
                                 useController = true
                                 controllerAutoShow = true
                                 controllerShowTimeoutMs = 3000
@@ -531,6 +634,11 @@ fun PlayerScreen(
                         update = { view ->
                             if (view.player != player) {
                                 view.player = player
+                            }
+                        },
+                        onRelease = { view ->
+                            if (view.player == player) {
+                                view.player = null
                             }
                         }
                     )
@@ -1065,6 +1173,20 @@ fun PlayerScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                    if (state.isLoadingMoreRelated) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
                 }

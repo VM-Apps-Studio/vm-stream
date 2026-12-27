@@ -159,4 +159,7 @@
     <string name="action_clear_cache">कैश साफ़ करें</string>
     <string name="cache_size_subtitle">मौजूदा: %1$s · 20 MB पर ऑटो-क्लीन</string>
     <string name="cache_cleared_toast">कैश साफ़ हो गया</string>
+    <string name="zoom_to_fill">स्क्रीन पर फ़िल हो गया</string>
+    <string name="zoom_original">मूल आकार</string>
+    <string name="action_toggle_zoom">ज़ूम बदलें</string>
 </resources>

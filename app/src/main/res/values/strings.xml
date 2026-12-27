@@ -159,4 +159,7 @@
     <string name="action_clear_cache">Clear cache</string>
     <string name="cache_size_subtitle">Current: %1$s · Auto-limits at 20 MB</string>
     <string name="cache_cleared_toast">Cache cleared</string>
+    <string name="zoom_to_fill">Zoomed to fill</string>
+    <string name="zoom_original">Original</string>
+    <string name="action_toggle_zoom">Toggle zoom</string>
 </resources>
