@@ -76,6 +76,7 @@ fun SettingsScreen(
     onToggleBackgroundAudio: (Boolean) -> Unit,
     onToggleAudioOnlyDefault: (Boolean) -> Unit,
     onSelectClipboardExpiry: (Int) -> Unit,
+    onSelectDoubleTapSeek: (Int) -> Unit,
     onPickDownloadFolder: () -> Unit,
     onResetDownloadFolder: () -> Unit,
     onCheckAppUpdate: () -> Unit,
@@ -290,6 +291,41 @@ fun SettingsScreen(
                     checked = settings.audioOnlyDefault,
                     onCheckedChange = onToggleAudioOnlyDefault
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.double_tap_seek_label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf(5, 10, 15, 20, 30, 60).forEach { sec ->
+                        val selected = settings.doubleTapSeekSeconds == sec
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelectDoubleTapSeek(sec) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.seek_seconds_short, sec),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.clipboard_timer_label),

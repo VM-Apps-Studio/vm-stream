@@ -162,4 +162,8 @@
     <string name="zoom_to_fill">Zoomed to fill</string>
     <string name="zoom_original">Original</string>
     <string name="action_toggle_zoom">Toggle zoom</string>
+    <string name="double_tap_seek_label">Double-tap to seek</string>
+    <string name="seek_seconds_short">%1$ds</string>
+    <string name="seek_forward_format">+%1$ds</string>
+    <string name="seek_backward_format">-%1$ds</string>
 </resources>

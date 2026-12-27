@@ -18,6 +18,7 @@ data class StreamSettings(
     val backgroundAudio: Boolean = true,
     val audioOnlyDefault: Boolean = false,
     val clipboardExpiryMinutes: Int = 5,
+    val doubleTapSeekSeconds: Int = 10,
     val customDownloadTreeUri: String = "",
     val customDownloadFolderLabel: String = ""
 )
@@ -30,6 +31,7 @@ class SettingsPrefs(private val context: Context) {
         val BACKGROUND_AUDIO = booleanPreferencesKey("background_audio")
         val AUDIO_ONLY_DEFAULT = booleanPreferencesKey("audio_only_default")
         val CLIPBOARD_EXPIRY_MIN = intPreferencesKey("clipboard_expiry_minutes")
+        val DOUBLE_TAP_SEEK_SEC = intPreferencesKey("double_tap_seek_seconds")
         val CUSTOM_DL_TREE_URI = stringPreferencesKey("custom_download_tree_uri")
         val CUSTOM_DL_FOLDER_LABEL = stringPreferencesKey("custom_download_folder_label")
     }
@@ -42,6 +44,7 @@ class SettingsPrefs(private val context: Context) {
             backgroundAudio = prefs[Keys.BACKGROUND_AUDIO] ?: true,
             audioOnlyDefault = prefs[Keys.AUDIO_ONLY_DEFAULT] ?: false,
             clipboardExpiryMinutes = prefs[Keys.CLIPBOARD_EXPIRY_MIN] ?: 5,
+            doubleTapSeekSeconds = prefs[Keys.DOUBLE_TAP_SEEK_SEC] ?: 10,
             customDownloadTreeUri = prefs[Keys.CUSTOM_DL_TREE_URI] ?: "",
             customDownloadFolderLabel = prefs[Keys.CUSTOM_DL_FOLDER_LABEL] ?: ""
         )
@@ -69,6 +72,10 @@ class SettingsPrefs(private val context: Context) {
 
     suspend fun setClipboardExpiryMinutes(minutes: Int) {
         context.dataStore.edit { it[Keys.CLIPBOARD_EXPIRY_MIN] = minutes }
+    }
+
+    suspend fun setDoubleTapSeekSeconds(seconds: Int) {
+        context.dataStore.edit { it[Keys.DOUBLE_TAP_SEEK_SEC] = seconds }
     }
 
     suspend fun setCustomDownloadFolder(treeUri: String, label: String) {

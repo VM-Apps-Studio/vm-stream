@@ -1036,6 +1036,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { prefs.setClipboardExpiryMinutes(minutes) }
     }
 
+    fun setDoubleTapSeekSeconds(seconds: Int) {
+        viewModelScope.launch { prefs.setDoubleTapSeekSeconds(seconds) }
+    }
+
     fun stopPlayback() {
         saveCurrentProgressNow()
         progressSaverJob?.cancel()

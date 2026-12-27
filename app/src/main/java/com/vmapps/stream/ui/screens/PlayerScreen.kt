@@ -27,6 +27,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import android.view.ScaleGestureDetector
+import kotlin.math.abs
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.FastForward
+import android.view.MotionEvent
+import android.view.GestureDetector
 import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import kotlinx.coroutines.delay
@@ -120,6 +126,7 @@ fun PlayerScreen(
     onFullscreenChanged: (Boolean) -> Unit,
     onTogglePlay: () -> Unit,
     onSeekBy: (Long) -> Unit,
+    doubleTapSeekSeconds: Int = 10,
     onRetry: () -> Unit,
     onSwitchMode: (StreamMode) -> Unit,
     onSwitchQuality: (StreamQuality) -> Unit,
@@ -186,6 +193,29 @@ fun PlayerScreen(
             zoomToastText = null
         }
     }
+    var seekOverlayIsForward by remember { mutableStateOf<Boolean?>(null) }
+    var seekOverlayAccumulatedSec by remember { mutableStateOf(0) }
+    var seekOverlayTick by remember { mutableStateOf(0) }
+    LaunchedEffect(seekOverlayTick) {
+        if (seekOverlayTick > 0) {
+            delay(850L)
+            seekOverlayIsForward = null
+            seekOverlayAccumulatedSec = 0
+        }
+    }
+    val latestOnSeekBy by rememberUpdatedState(onSeekBy)
+    val latestSeekSeconds by rememberUpdatedState(doubleTapSeekSeconds)
+    val latestOnFullscreenChanged by rememberUpdatedState(onFullscreenChanged)
+    val latestIsVerticalVideo by rememberUpdatedState(isVerticalVideo)
+    val triggerDoubleTapSeek: (Boolean) -> Unit = { forward ->
+        val step = latestSeekSeconds.coerceAtLeast(1)
+        val sameDir = (seekOverlayIsForward == forward)
+        seekOverlayIsForward = forward
+        seekOverlayAccumulatedSec = if (sameDir) seekOverlayAccumulatedSec + step else step
+        seekOverlayTick += 1
+        latestOnSeekBy(if (forward) step * 1000L else -step * 1000L)
+    }
+    val latestTriggerDoubleTapSeek by rememberUpdatedState(triggerDoubleTapSeek)
 
     if (inFullscreen && stream != null && !stream.isAudioOnly && player != null) {
         Box(
@@ -227,10 +257,37 @@ fun PlayerScreen(
                                 }
                             }
                         )
+                        val gestureDetector = GestureDetector(
+                            ctx,
+                            object : GestureDetector.SimpleOnGestureListener() {
+                                override fun onDoubleTap(e: MotionEvent): Boolean {
+                                    val forward = e.x >= (width.coerceAtLeast(1) / 2f)
+                                    latestTriggerDoubleTapSeek(forward)
+                                    return true
+                                }
+
+                                override fun onFling(
+                                    e1: MotionEvent?,
+                                    e2: MotionEvent,
+                                    velocityX: Float,
+                                    velocityY: Float
+                                ): Boolean {
+                                    val startY = e1?.y ?: return false
+                                    val diffY = e2.y - startY
+                                    val diffX = e2.x - (e1.x)
+                                    if (diffY > 100f && abs(diffY) > abs(diffX) * 1.3f && velocityY > 650f && abs(velocityY) > abs(velocityX)) {
+                                        latestOnFullscreenChanged(false)
+                                        return true
+                                    }
+                                    return false
+                                }
+                            }
+                        )
                         setOnTouchListener { _, event ->
                             scaleDetector.onTouchEvent(event)
-                            // Return true only while multi-finger pinching so single-tap controls still work
-                            event.pointerCount > 1
+                            val gestureHandled = gestureDetector.onTouchEvent(event)
+                            // Return true for multi-finger pinch or handled double-tap/fling so single-tap controls still work
+                            event.pointerCount > 1 || gestureHandled
                         }
                         this.player = player
                         findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
@@ -254,6 +311,11 @@ fun PlayerScreen(
                         view.player = null
                     }
                 }
+            )
+            DoubleTapSeekOverlay(
+                isForward = seekOverlayIsForward,
+                accumulatedSeconds = seekOverlayAccumulatedSec,
+                modifier = Modifier.fillMaxSize()
             )
             if (isBuffering) {
                 CircularProgressIndicator(
@@ -627,6 +689,35 @@ fun PlayerScreen(
                                         controlsVisible = (visibility == View.VISIBLE)
                                     }
                                 )
+                                val gestureDetector = GestureDetector(
+                                    ctx,
+                                    object : GestureDetector.SimpleOnGestureListener() {
+                                        override fun onDoubleTap(e: MotionEvent): Boolean {
+                                            val forward = e.x >= (width.coerceAtLeast(1) / 2f)
+                                            latestTriggerDoubleTapSeek(forward)
+                                            return true
+                                        }
+
+                                        override fun onFling(
+                                            e1: MotionEvent?,
+                                            e2: MotionEvent,
+                                            velocityX: Float,
+                                            velocityY: Float
+                                        ): Boolean {
+                                            val startY = e1?.y ?: return false
+                                            val diffY = e2.y - startY
+                                            val diffX = e2.x - (e1.x)
+                                            if (diffY < -100f && abs(diffY) > abs(diffX) * 1.3f && velocityY < -650f && abs(velocityY) > abs(velocityX)) {
+                                                latestOnFullscreenChanged(true)
+                                                return true
+                                            }
+                                            return false
+                                        }
+                                    }
+                                )
+                                setOnTouchListener { _, event ->
+                                    gestureDetector.onTouchEvent(event)
+                                }
                                 this.player = player
                                 findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                             }
@@ -641,6 +732,11 @@ fun PlayerScreen(
                                 view.player = null
                             }
                         }
+                    )
+                    DoubleTapSeekOverlay(
+                        isForward = seekOverlayIsForward,
+                        accumulatedSeconds = seekOverlayAccumulatedSec,
+                        modifier = Modifier.fillMaxSize()
                     )
                     if (!hasFirstFrame && stream != null && stream.thumbnailUrl.isNotBlank()) {
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -1318,3 +1414,77 @@ private fun PlaybackSegmentButton(
     }
 }
 
+
+@Composable
+private fun DoubleTapSeekOverlay(
+    isForward: Boolean?,
+    accumulatedSeconds: Int,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = isForward == false && accumulatedSeconds > 0,
+            enter = fadeIn(tween(110)),
+            exit = fadeOut(tween(220)),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 24.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color.Black.copy(alpha = 0.68f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FastRewind,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.seek_backward_format, accumulatedSeconds),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = isForward == true && accumulatedSeconds > 0,
+            enter = fadeIn(tween(110)),
+            exit = fadeOut(tween(220)),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 24.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color.Black.copy(alpha = 0.68f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FastForward,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.seek_forward_format, accumulatedSeconds),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}

@@ -274,6 +274,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onTogglePlay = viewModel::togglePlayPause,
                                     onSeekBy = viewModel::seekBy,
+                                    doubleTapSeekSeconds = settings.doubleTapSeekSeconds,
                                     onRetry = viewModel::retryCurrentStream,
                                     onSwitchMode = viewModel::switchMode,
                                     onSwitchQuality = viewModel::switchQuality,
@@ -305,6 +306,7 @@ class MainActivity : ComponentActivity() {
                                     onToggleBackgroundAudio = viewModel::setBackgroundAudio,
                                     onToggleAudioOnlyDefault = viewModel::setAudioOnlyDefault,
                                     onSelectClipboardExpiry = viewModel::setClipboardExpiryMinutes,
+                                    onSelectDoubleTapSeek = viewModel::setDoubleTapSeekSeconds,
                                     onPickDownloadFolder = {
                                         runCatching { folderPickerLauncher.launch(null) }
                                     },

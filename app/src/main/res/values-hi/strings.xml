@@ -162,4 +162,8 @@
     <string name="zoom_to_fill">स्क्रीन पर फ़िल हो गया</string>
     <string name="zoom_original">मूल आकार</string>
     <string name="action_toggle_zoom">ज़ूम बदलें</string>
+    <string name="double_tap_seek_label">डबल-टैप सीक समय</string>
+    <string name="seek_seconds_short">%1$d से.</string>
+    <string name="seek_forward_format">+%1$d से.</string>
+    <string name="seek_backward_format">-%1$d से.</string>
 </resources>
