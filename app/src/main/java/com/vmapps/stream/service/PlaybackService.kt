@@ -103,7 +103,11 @@ class PlaybackService : MediaSessionService() {
                 /* bufferForPlaybackMs = */ 1_500,
                 /* bufferForPlaybackAfterRebufferMs = */ 3_500
             )
-            .setPrioritizeTimeOverSizeThresholds(true)
+            .setBackBuffer(
+                /* backBufferDurationMs = */ 30_000,
+                /* retainBackBufferFromKeyframe = */ true
+            )
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
 
         val exoPlayer = ExoPlayer.Builder(this)
