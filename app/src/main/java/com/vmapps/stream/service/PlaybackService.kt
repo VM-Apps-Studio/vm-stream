@@ -133,11 +133,11 @@ class PlaybackService : MediaSessionService() {
                 bufferingWatchdog = null
                 if (isBuf) {
                     val watchdog = Runnable {
-                        val cur = PlaybackHolder.currentStream.value
-                        val fb = cur?.fallbackProgressiveUrl
-                        if (cur != null && cur.isMerged && !fb.isNullOrBlank() &&
-                            PlaybackHolder.fallbackTriedForUrl != cur.sourceUrl &&
-                            exoPlayer.playbackState == Player.STATE_BUFFERING
+                        if (exoPlayer.playbackState != Player.STATE_BUFFERING) return@Runnable
+                        val cur = PlaybackHolder.currentStream.value ?: return@Runnable
+                        val fb = cur.fallbackProgressiveUrl
+                        if (cur.isMerged && !fb.isNullOrBlank() &&
+                            PlaybackHolder.fallbackTriedForUrl != cur.sourceUrl
                         ) {
                             PlaybackHolder.fallbackTriedForUrl = cur.sourceUrl
                             val downgraded = cur.copy(
@@ -148,10 +148,14 @@ class PlaybackService : MediaSessionService() {
                                 qualityLabel = "Direct"
                             )
                             playOnPlayer(exoPlayer, downgraded, exoPlayer.currentPosition.coerceAtLeast(0L))
+                        } else if (cur.clientIndex < 2 &&
+                            com.vmapps.stream.engine.StreamExtractor.isYouTubeUrl(cur.sourceUrl)
+                        ) {
+                            PlaybackHolder.requestClientRetry(cur, cur.clientIndex + 1)
                         }
                     }
                     bufferingWatchdog = watchdog
-                    mainHandler.postDelayed(watchdog, 9_000L)
+                    mainHandler.postDelayed(watchdog, 6_000L)
                 }
             }
 
