@@ -62,6 +62,7 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Replay10
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import android.content.Intent
 import android.net.Uri
@@ -158,6 +159,15 @@ fun PlayerScreen(
         if (controlsVisible && isPlaying) {
             delay(2800L)
             controlsVisible = false
+        }
+    }
+    var showSlowBufferRetry by remember { mutableStateOf(false) }
+    LaunchedEffect(isBuffering, state.isExtracting, stream?.sourceUrl) {
+        if (isBuffering && !state.isExtracting && stream != null) {
+            delay(3500L)
+            showSlowBufferRetry = true
+        } else {
+            showSlowBufferRetry = false
         }
     }
     LaunchedEffect(isVerticalVideo) {
@@ -331,10 +341,20 @@ fun PlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
             if (isBuffering) {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.align(Alignment.Center)
-                )
+                Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showSlowBufferRetry,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(140))
+                    ) {
+                        SmartReloadPill(onClick = onRetry)
+                    }
+                }
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = zoomToastText != null,
@@ -793,10 +813,22 @@ fun PlayerScreen(
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
                 if (isBuffering && !state.isExtracting) {
-                    CircularProgressIndicator(
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(36.dp)
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showSlowBufferRetry,
+                            enter = fadeIn(tween(180)),
+                            exit = fadeOut(tween(140))
+                        ) {
+                            SmartReloadPill(onClick = onRetry)
+                        }
+                    }
                 }
                 if (!state.isExtracting && stream != null && !stream.isAudioOnly && player != null) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1522,6 +1554,37 @@ private fun DoubleTapSeekOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SmartReloadPill(onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.Black.copy(alpha = 0.72f),
+        border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.24f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = stringResource(R.string.action_reload),
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = stringResource(R.string.action_reload),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White
+            )
         }
     }
 }

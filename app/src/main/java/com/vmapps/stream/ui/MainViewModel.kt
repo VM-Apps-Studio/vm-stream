@@ -494,12 +494,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun retryCurrentStream() {
         val stream = currentStream.value ?: return
+        val resumePos = activePlayer.value?.currentPosition?.coerceAtLeast(0L) ?: 0L
         StreamExtractor.clearCachedMetadata(stream.sourceUrl)
         playUrl(
             url = stream.sourceUrl,
             forceAudioOnly = stream.isAudioOnly,
             qualityOverride = _uiState.value.activeQuality,
-            resumePositionMs = 0L,
+            resumePositionMs = resumePos,
             clientIndex = (stream.clientIndex + 1) % 3,
             useCache = false
         )

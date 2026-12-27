@@ -166,4 +166,5 @@
     <string name="seek_seconds_short">%1$ds</string>
     <string name="seek_forward_format">+%1$ds</string>
     <string name="seek_backward_format">-%1$ds</string>
+    <string name="action_reload">Reload</string>
 </resources>
