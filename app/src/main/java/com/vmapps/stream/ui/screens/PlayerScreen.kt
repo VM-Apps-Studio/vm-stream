@@ -154,6 +154,12 @@ fun PlayerScreen(
     var videoAspectRatio by remember(stream?.sourceUrl) { mutableStateOf(0f) }
     var hasFirstFrame by remember(stream?.sourceUrl, player) { mutableStateOf(false) }
     var controlsVisible by remember(stream?.sourceUrl, inFullscreen) { mutableStateOf(true) }
+    LaunchedEffect(controlsVisible, isPlaying, inFullscreen) {
+        if (controlsVisible && isPlaying) {
+            delay(2800L)
+            controlsVisible = false
+        }
+    }
     LaunchedEffect(isVerticalVideo) {
         onVideoOrientationDetected(isVerticalVideo)
     }
@@ -237,7 +243,7 @@ fun PlayerScreen(
                     (LayoutInflater.from(ctx).inflate(R.layout.vm_player_view, null, false) as PlayerView).apply {
                         useController = true
                         controllerAutoShow = true
-                        controllerShowTimeoutMs = 3000
+                        controllerShowTimeoutMs = 2800
                         setControllerVisibilityListener(
                             PlayerView.ControllerVisibilityListener { visibility ->
                                 controlsVisible = (visibility == View.VISIBLE)
@@ -701,7 +707,7 @@ fun PlayerScreen(
                             (LayoutInflater.from(ctx).inflate(R.layout.vm_player_view, null, false) as PlayerView).apply {
                                 useController = true
                                 controllerAutoShow = true
-                                controllerShowTimeoutMs = 3000
+                                controllerShowTimeoutMs = 2800
                                 setControllerVisibilityListener(
                                     PlayerView.ControllerVisibilityListener { visibility ->
                                         controlsVisible = (visibility == View.VISIBLE)
