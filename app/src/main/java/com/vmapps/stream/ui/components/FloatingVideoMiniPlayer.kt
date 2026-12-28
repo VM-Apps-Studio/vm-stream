@@ -48,6 +48,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.vmapps.stream.R
+import com.vmapps.stream.service.PlaybackHolder
 import kotlin.math.roundToInt
 
 private enum class MiniCorner {
@@ -174,13 +175,11 @@ fun FloatingVideoMiniPlayer(
                             } else {
                                 AspectRatioFrameLayout.RESIZE_MODE_FIT
                             }
-                            this.player = player
+                            PlaybackHolder.attachPlayerView(this, player)
                         }
                     },
                     update = { view ->
-                        if (view.player != player) {
-                            view.player = player
-                        }
+                        PlaybackHolder.attachPlayerView(view, player)
                         val targetMode = if (isVerticalVideo) {
                             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                         } else {
@@ -191,9 +190,7 @@ fun FloatingVideoMiniPlayer(
                         }
                     },
                     onRelease = { view ->
-                        if (view.player == player) {
-                            view.player = null
-                        }
+                        PlaybackHolder.detachPlayerViewIfOwner(view)
                     }
                 )
 

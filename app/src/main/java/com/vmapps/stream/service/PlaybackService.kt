@@ -52,7 +52,32 @@ object PlaybackHolder {
     @Volatile
     internal var fallbackTriedForUrl: String? = null
 
+    @Volatile
+    private var activePlayerViewRef: java.lang.ref.WeakReference<androidx.media3.ui.PlayerView>? = null
+
+    fun attachPlayerView(view: androidx.media3.ui.PlayerView, player: ExoPlayer) {
+        val previous = activePlayerViewRef?.get()
+        if (previous != null && previous !== view && previous.player === player) {
+            previous.player = null
+        }
+        activePlayerViewRef = java.lang.ref.WeakReference(view)
+        if (view.player !== player) {
+            view.player = player
+        }
+    }
+
+    fun detachPlayerViewIfOwner(view: androidx.media3.ui.PlayerView) {
+        val currentOwner = activePlayerViewRef?.get()
+        if (currentOwner === view) {
+            activePlayerViewRef = null
+            view.player = null
+        }
+    }
+
     internal fun attach(player: ExoPlayer?) {
+        if (player == null) {
+            activePlayerViewRef = null
+        }
         _activePlayer.value = player
     }
 

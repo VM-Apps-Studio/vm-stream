@@ -112,6 +112,7 @@ import com.vmapps.stream.data.StreamMode
 import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.components.ThumbnailImage
+import com.vmapps.stream.service.PlaybackHolder
 import com.vmapps.stream.ui.StreamUiState
 
 @Composable
@@ -312,14 +313,12 @@ fun PlayerScreen(
                             val gestureHandled = gestureDetector.onTouchEvent(event)
                             event.pointerCount > 1 || gestureHandled
                         }
-                        this.player = player
+                        PlaybackHolder.attachPlayerView(this, player)
                         findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                     }
                 },
                 update = { view ->
-                    if (view.player != player) {
-                        view.player = player
-                    }
+                    PlaybackHolder.attachPlayerView(view, player)
                     val targetMode = if (isVerticalVideo || zoomToFill) {
                         AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     } else {
@@ -330,9 +329,7 @@ fun PlayerScreen(
                     }
                 },
                 onRelease = { view ->
-                    if (view.player == player) {
-                        view.player = null
-                    }
+                    PlaybackHolder.detachPlayerViewIfOwner(view)
                 }
             )
             DoubleTapSeekOverlay(
@@ -767,14 +764,12 @@ fun PlayerScreen(
                                 setOnTouchListener { _, event ->
                                     gestureDetector.onTouchEvent(event)
                                 }
-                                this.player = player
+                                PlaybackHolder.attachPlayerView(this, player)
                                 findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                             }
                         },
                         update = { view ->
-                            if (view.player != player) {
-                                view.player = player
-                            }
+                            PlaybackHolder.attachPlayerView(view, player)
                             val targetMode = if (isVerticalVideo) {
                                 AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                             } else {
@@ -785,9 +780,7 @@ fun PlayerScreen(
                             }
                         },
                         onRelease = { view ->
-                            if (view.player == player) {
-                                view.player = null
-                            }
+                            PlaybackHolder.detachPlayerViewIfOwner(view)
                         }
                     )
                     DoubleTapSeekOverlay(
