@@ -107,7 +107,7 @@ class PlaybackService : MediaSessionService() {
                 /* backBufferDurationMs = */ 30_000,
                 /* retainBackBufferFromKeyframe = */ true
             )
-            .setPrioritizeTimeOverSizeThresholds(false)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
         val exoPlayer = ExoPlayer.Builder(this)
@@ -148,14 +148,10 @@ class PlaybackService : MediaSessionService() {
                                 qualityLabel = "Direct"
                             )
                             playOnPlayer(exoPlayer, downgraded, exoPlayer.currentPosition.coerceAtLeast(0L))
-                        } else if (cur.clientIndex < 2 &&
-                            com.vmapps.stream.engine.StreamExtractor.isYouTubeUrl(cur.sourceUrl)
-                        ) {
-                            PlaybackHolder.requestClientRetry(cur, cur.clientIndex + 1)
                         }
                     }
                     bufferingWatchdog = watchdog
-                    mainHandler.postDelayed(watchdog, 6_000L)
+                    mainHandler.postDelayed(watchdog, 9_000L)
                 }
             }
 
