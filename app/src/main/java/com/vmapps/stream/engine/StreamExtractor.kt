@@ -241,7 +241,7 @@ object StreamExtractor {
                 }
                 val resolveProcId = "vm-resolve-${UUID.randomUUID()}"
                 val response = try {
-                    withTimeoutOrNull(10_000L) {
+                    withTimeoutOrNull(18_000L) {
                         YoutubeDL.getInstance().execute(request, resolveProcId)
                     }
                 } catch (ce: kotlinx.coroutines.CancellationException) {
@@ -264,7 +264,12 @@ object StreamExtractor {
             if (result.isSuccess) return@withContext result
             lastError = result.exceptionOrNull()
         }
-        Result.failure(lastError ?: IllegalStateException("Unable to resolve stream"))
+        val cleanMsg = (lastError?.message ?: "Unable to resolve stream")
+            .substringBefore("; please report this issue")
+            .substringBefore("please report this issue")
+            .trim()
+            .ifBlank { "Unable to resolve stream" }
+        Result.failure(IllegalStateException(cleanMsg, lastError))
     }
 
     suspend fun downloadSmart(
@@ -525,6 +530,8 @@ object StreamExtractor {
         clearCache: Boolean
     ) {
         if (clearCache) addOption("--rm-cache-dir")
+        addOption("--socket-timeout", "15")
+        addOption("--retries", "2")
         if (playerClientArg != null) addOption("--extractor-args", playerClientArg)
         VmTlsPluginInstaller.ensurePluginDir(context)?.let { dir ->
             addOption("--plugin-dirs", dir.absolutePath)

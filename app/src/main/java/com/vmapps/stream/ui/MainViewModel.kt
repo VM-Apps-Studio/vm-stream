@@ -1074,6 +1074,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             kotlinx.coroutines.delay(1_500L)
             checkForAppUpdate(silent = true)
         }
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(4_000L)
+            runCatching {
+                val p = ctx.getSharedPreferences("vm_ytdlp_update_prefs", android.content.Context.MODE_PRIVATE)
+                val lastCheck = p.getLong("last_update_check_ms", 0L)
+                val now = System.currentTimeMillis()
+                if (now - lastCheck >= 24L * 60L * 60L * 1000L) {
+                    p.edit().putLong("last_update_check_ms", now).apply()
+                    StreamExtractor.updateYtDlp(ctx)
+                }
+            }
+        }
     }
 
     fun checkForAppUpdate(silent: Boolean = false) {
