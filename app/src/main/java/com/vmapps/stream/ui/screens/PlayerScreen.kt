@@ -154,7 +154,9 @@ fun PlayerScreen(
     }
     var isVerticalVideo by remember(stream?.sourceUrl) { mutableStateOf(urlLooksShort) }
     var videoAspectRatio by remember(stream?.sourceUrl) { mutableStateOf(0f) }
-    var hasFirstFrame by remember(stream?.sourceUrl, player) { mutableStateOf(false) }
+    var hasFirstFrame by remember(stream?.sourceUrl, player) {
+        mutableStateOf(stream != null && PlaybackHolder.lastRenderedSourceUrl == stream.sourceUrl)
+    }
     var controlsVisible by remember(stream?.sourceUrl, inFullscreen) { mutableStateOf(true) }
     LaunchedEffect(controlsVisible, isPlaying, inFullscreen) {
         if (controlsVisible && isPlaying) {
@@ -180,7 +182,6 @@ fun PlayerScreen(
             if (currentSize.width > 0 && currentSize.height > 0) {
                 isVerticalVideo = currentSize.height > currentSize.width
                 videoAspectRatio = currentSize.width.toFloat() / currentSize.height.toFloat()
-                hasFirstFrame = true
             }
             val listener = object : Player.Listener {
                 override fun onVideoSizeChanged(videoSize: VideoSize) {

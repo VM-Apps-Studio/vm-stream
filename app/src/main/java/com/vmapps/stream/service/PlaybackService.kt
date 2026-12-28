@@ -16,6 +16,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -53,6 +54,9 @@ object PlaybackHolder {
     internal var fallbackTriedForUrl: String? = null
 
     @Volatile
+    internal var lastRenderedSourceUrl: String? = null
+
+    @Volatile
     private var activePlayerViewRef: java.lang.ref.WeakReference<androidx.media3.ui.PlayerView>? = null
 
     fun attachPlayerView(view: androidx.media3.ui.PlayerView, player: ExoPlayer) {
@@ -77,6 +81,7 @@ object PlaybackHolder {
     internal fun attach(player: ExoPlayer?) {
         if (player == null) {
             activePlayerViewRef = null
+            lastRenderedSourceUrl = null
         }
         _activePlayer.value = player
     }
@@ -123,19 +128,22 @@ class PlaybackService : MediaSessionService() {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 20_000,
-                /* maxBufferMs = */ 45_000,
-                /* bufferForPlaybackMs = */ 1_500,
-                /* bufferForPlaybackAfterRebufferMs = */ 3_500
+                /* minBufferMs = */ 10_000,
+                /* maxBufferMs = */ 30_000,
+                /* bufferForPlaybackMs = */ 800,
+                /* bufferForPlaybackAfterRebufferMs = */ 1_800
             )
             .setBackBuffer(
-                /* backBufferDurationMs = */ 30_000,
+                /* backBufferDurationMs = */ 10_000,
                 /* retainBackBufferFromKeyframe = */ true
             )
-            .setPrioritizeTimeOverSizeThresholds(true)
+            .setPrioritizeTimeOverSizeThresholds(false)
             .build()
 
-        val exoPlayer = ExoPlayer.Builder(this)
+        val renderersFactory = DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
+
+        val exoPlayer = ExoPlayer.Builder(this, renderersFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
@@ -143,6 +151,10 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         exoPlayer.addListener(object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                PlaybackHolder.lastRenderedSourceUrl = PlaybackHolder.currentStream.value?.sourceUrl
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 PlaybackHolder.updatePlaying(isPlaying)
                 if (isPlaying) {
@@ -176,7 +188,7 @@ class PlaybackService : MediaSessionService() {
                         }
                     }
                     bufferingWatchdog = watchdog
-                    mainHandler.postDelayed(watchdog, 9_000L)
+                    mainHandler.postDelayed(watchdog, 5_500L)
                 }
             }
 
@@ -291,6 +303,9 @@ class PlaybackService : MediaSessionService() {
         }
 
         private fun playOnPlayer(exo: ExoPlayer, stream: ResolvedStream, startPositionMs: Long) {
+            if (PlaybackHolder.lastRenderedSourceUrl != stream.sourceUrl) {
+                PlaybackHolder.lastRenderedSourceUrl = null
+            }
             PlaybackHolder.updateError(null)
             PlaybackHolder.updateStream(stream)
 
@@ -375,6 +390,7 @@ class PlaybackService : MediaSessionService() {
         fun stopPlayback() {
             PlaybackHolder.pendingStream = null
             PlaybackHolder.fallbackTriedForUrl = null
+            PlaybackHolder.lastRenderedSourceUrl = null
             PlaybackHolder.updateError(null)
             val exo = PlaybackHolder.activePlayer.value ?: return
             exo.stop()
