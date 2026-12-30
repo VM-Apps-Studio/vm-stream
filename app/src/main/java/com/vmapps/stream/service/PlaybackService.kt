@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -128,16 +129,16 @@ class PlaybackService : MediaSessionService() {
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                /* minBufferMs = */ 10_000,
-                /* maxBufferMs = */ 30_000,
-                /* bufferForPlaybackMs = */ 800,
-                /* bufferForPlaybackAfterRebufferMs = */ 1_800
+                /* minBufferMs = */ 25_000,
+                /* maxBufferMs = */ 50_000,
+                /* bufferForPlaybackMs = */ 1_000,
+                /* bufferForPlaybackAfterRebufferMs = */ 2_500
             )
             .setBackBuffer(
-                /* backBufferDurationMs = */ 10_000,
+                /* backBufferDurationMs = */ 15_000,
                 /* retainBackBufferFromKeyframe = */ true
             )
-            .setPrioritizeTimeOverSizeThresholds(false)
+            .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
         val renderersFactory = DefaultRenderersFactory(this)
@@ -173,7 +174,8 @@ class PlaybackService : MediaSessionService() {
                         if (exoPlayer.playbackState != Player.STATE_BUFFERING) return@Runnable
                         val cur = PlaybackHolder.currentStream.value ?: return@Runnable
                         val fb = cur.fallbackProgressiveUrl
-                        if (cur.isMerged && !fb.isNullOrBlank() &&
+                        val nearStart = exoPlayer.currentPosition < 3_000L
+                        if (nearStart && cur.isMerged && !fb.isNullOrBlank() &&
                             PlaybackHolder.fallbackTriedForUrl != cur.sourceUrl
                         ) {
                             PlaybackHolder.fallbackTriedForUrl = cur.sourceUrl
@@ -188,7 +190,7 @@ class PlaybackService : MediaSessionService() {
                         }
                     }
                     bufferingWatchdog = watchdog
-                    mainHandler.postDelayed(watchdog, 5_500L)
+                    mainHandler.postDelayed(watchdog, 18_000L)
                 }
             }
 
@@ -336,6 +338,7 @@ class PlaybackService : MediaSessionService() {
                         .setMediaMetadata(metadata)
                         .build()
                     ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders))
+                        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
                         .createMediaSource(item)
                 }
                 stream.isMerged && !stream.videoUrl.isNullOrBlank() && !stream.audioUrl.isNullOrBlank() -> {
@@ -346,8 +349,8 @@ class PlaybackService : MediaSessionService() {
                     val audioItem = MediaItem.Builder()
                         .setUri(stream.audioUrl)
                         .build()
-                    val vFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.videoHeaders))
-                    val aFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders))
+                    val vFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.videoHeaders)).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
+                    val aFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders)).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
                     MergingMediaSource(
                         vFactory.createMediaSource(videoItem),
                         aFactory.createMediaSource(audioItem)
@@ -361,6 +364,7 @@ class PlaybackService : MediaSessionService() {
                         .setMediaMetadata(metadata)
                         .build()
                     ProgressiveMediaSource.Factory(buildHttpFactory(headers))
+                        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
                         .createMediaSource(item)
                 }
             }

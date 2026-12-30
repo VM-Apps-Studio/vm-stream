@@ -371,20 +371,10 @@ fun PlayerScreen(
                 modifier = Modifier.fillMaxSize()
             )
             if (isBuffering) {
-                Column(
+                CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showSlowBufferRetry,
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(140))
-                    ) {
-                        SmartReloadPill(onClick = onRetry)
-                    }
-                }
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = zoomToastText != null,
@@ -761,22 +751,10 @@ fun PlayerScreen(
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (state.isExtracting) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = showSlowBufferRetry,
-                            enter = fadeIn(tween(180)),
-                            exit = fadeOut(tween(140))
-                        ) {
-                            SmartReloadPill(onClick = onRetry)
-                        }
-                    }
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(36.dp)
+                    )
                 } else if (stream != null && stream.isAudioOnly) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (stream.thumbnailUrl.isNotBlank()) {
@@ -975,22 +953,10 @@ fun PlayerScreen(
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 }
                 if (isBuffering && !state.isExtracting) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = showSlowBufferRetry,
-                            enter = fadeIn(tween(180)),
-                            exit = fadeOut(tween(140))
-                        ) {
-                            SmartReloadPill(onClick = onRetry)
-                        }
-                    }
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(36.dp)
+                    )
                 }
                 if (!state.isExtracting && stream != null && !stream.isAudioOnly && player != null) {
                     if (isScreenLocked) {
@@ -1306,6 +1272,16 @@ fun PlayerScreen(
                     }
 
                     Spacer(modifier = Modifier.weight(1f))
+
+                    if (!stream.isOffline) {
+                        IconButton(onClick = onRetry) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.action_reload),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
 
                     if (stream.isOffline) {
                         IconButton(
