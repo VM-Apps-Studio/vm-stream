@@ -115,8 +115,8 @@ object StreamExtractor {
         limit: Int = 20
     ): Result<List<StreamSearchResult>> {
         return when (platform) {
-            SearchPlatform.SOUNDCLOUD -> NewPipeEngine.searchSoundCloud(query, limit)
             SearchPlatform.YOUTUBE -> searchYouTube(context, query, limit)
+            else -> NewPipeEngine.searchPlatform(platform, query, limit)
         }
     }
 

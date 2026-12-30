@@ -12,8 +12,8 @@ android {
         applicationId = "com.vmapps.stream"
         minSdk = 24
         targetSdk = 35
-        versionCode = 99
-        versionName = "2.47.3"
+        versionCode = 100
+        versionName = "2.48.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -90,6 +90,7 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.media3.common)
     implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.datasource)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui)

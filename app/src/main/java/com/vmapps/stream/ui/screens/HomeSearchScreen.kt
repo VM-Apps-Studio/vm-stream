@@ -212,11 +212,11 @@ fun HomeSearchScreen(
                         Icon(
                             imageVector = when {
                                 isUrlInput -> Icons.Rounded.Link
-                                state.searchPlatform == SearchPlatform.SOUNDCLOUD -> Icons.Rounded.GraphicEq
+                                state.searchPlatform.isAudioOnly -> Icons.Rounded.GraphicEq
                                 else -> Icons.Rounded.SmartDisplay
                             },
                             contentDescription = state.searchPlatform.label,
-                            tint = if (state.searchPlatform == SearchPlatform.SOUNDCLOUD && !isUrlInput) {
+                            tint = if (state.searchPlatform.isAudioOnly && !isUrlInput) {
                                 MaterialTheme.colorScheme.secondary
                             } else {
                                 MaterialTheme.colorScheme.primary
@@ -237,14 +237,23 @@ fun HomeSearchScreen(
                         SearchPlatform.entries.forEach { platform ->
                             DropdownMenuItem(
                                 text = {
-                                    Text(
-                                        text = platform.label,
-                                        fontWeight = if (state.searchPlatform == platform) FontWeight.Bold else FontWeight.Normal
-                                    )
+                                    Column {
+                                        Text(
+                                            text = platform.label,
+                                            fontWeight = if (state.searchPlatform == platform) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                        if (platform.isAudioOnly) {
+                                            Text(
+                                                text = stringResource(R.string.platform_audio_only_hint),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                    }
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = if (platform == SearchPlatform.SOUNDCLOUD) Icons.Rounded.GraphicEq else Icons.Rounded.SmartDisplay,
+                                        imageVector = if (platform.isAudioOnly) Icons.Rounded.GraphicEq else Icons.Rounded.SmartDisplay,
                                         contentDescription = null,
                                         tint = if (state.searchPlatform == platform) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -712,12 +721,71 @@ private fun SearchResultCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onPlayAudio) {
-                Icon(
-                    imageVector = Icons.Rounded.Headphones,
-                    contentDescription = stringResource(R.string.action_play_audio),
-                    tint = MaterialTheme.colorScheme.secondary
-                )
+            val isAudioOnlyPlatform = SearchPlatform.isAudioOnlyUrlOrHost(item.url, item.sourceHost)
+            var srMenuExpanded by remember { mutableStateOf(false) }
+            val srCtx = LocalContext.current
+            Box {
+                IconButton(
+                    onClick = { srMenuExpanded = true },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = stringResource(R.string.action_more_options),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = srMenuExpanded,
+                    onDismissRequest = { srMenuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (isAudioOnlyPlatform) R.string.audio_only_badge
+                                    else R.string.action_play_audio
+                                )
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Headphones,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        },
+                        onClick = {
+                            srMenuExpanded = false
+                            onPlayAudio()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_share)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        },
+                        onClick = {
+                            srMenuExpanded = false
+                            runCatching {
+                                val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(android.content.Intent.EXTRA_TEXT, item.url)
+                                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                srCtx.startActivity(
+                                    android.content.Intent.createChooser(sendIntent, item.title)
+                                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    )
+                }
             }
         }
     }

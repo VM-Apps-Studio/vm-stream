@@ -60,9 +60,35 @@ data class DownloadTask(
     val preferMp3: Boolean = false
 )
 
-enum class SearchPlatform(val label: String) {
-    YOUTUBE("YouTube"),
-    SOUNDCLOUD("SoundCloud")
+enum class SearchPlatform(
+    val label: String,
+    val isAudioOnly: Boolean,
+    val hostKeywords: List<String>
+) {
+    YOUTUBE("YouTube", false, listOf("youtube.com", "youtu.be")),
+    SOUNDCLOUD("SoundCloud", true, listOf("soundcloud.com")),
+    PEERTUBE("PeerTube", false, listOf("peertube", "tilvids.com", "framatube.org", "tube.")),
+    BANDCAMP("Bandcamp", true, listOf("bandcamp.com")),
+    MEDIACCC("MediaCCC", false, listOf("media.ccc.de"));
+
+    companion object {
+        fun fromUrl(url: String): SearchPlatform? {
+            val lower = url.lowercase()
+            return entries.firstOrNull { p -> p.hostKeywords.any { it in lower } }
+        }
+
+        fun fromHost(host: String): SearchPlatform? {
+            val lower = host.trim().lowercase()
+            return entries.firstOrNull { p ->
+                p.label.equals(lower, ignoreCase = true) ||
+                    p.name.equals(lower, ignoreCase = true)
+            }
+        }
+
+        fun isAudioOnlyUrlOrHost(url: String, host: String): Boolean {
+            return fromHost(host)?.isAudioOnly == true || fromUrl(url)?.isAudioOnly == true
+        }
+    }
 }
 
 enum class StreamMode {

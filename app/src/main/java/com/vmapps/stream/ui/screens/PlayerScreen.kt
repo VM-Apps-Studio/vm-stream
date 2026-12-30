@@ -126,6 +126,7 @@ import androidx.media3.common.Player
 import com.vmapps.stream.R
 import com.vmapps.stream.data.DownloadOption
 import com.vmapps.stream.data.ResolvedStream
+import com.vmapps.stream.data.SearchPlatform
 import com.vmapps.stream.data.StreamMode
 import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.UrlHelper
@@ -1218,7 +1219,33 @@ fun PlayerScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (!stream.isOffline) {
+                    val isAudioOnlyPlatform = SearchPlatform.isAudioOnlyUrlOrHost(stream.sourceUrl, stream.sourceHost)
+                    if (!stream.isOffline && isAudioOnlyPlatform) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Headphones,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.audio_only_badge),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    } else if (!stream.isOffline) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,

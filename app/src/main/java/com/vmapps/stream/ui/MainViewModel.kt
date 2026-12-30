@@ -189,7 +189,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _uiState.value = _uiState.value.copy(query = text, errorMessage = null)
-        val isSc = _uiState.value.searchPlatform == SearchPlatform.SOUNDCLOUD
+        val activePlatform = _uiState.value.searchPlatform
         suggestionJob = viewModelScope.launch {
             delay(250L)
             val list = NewPipeEngine.getSearchSuggestions(trimmed, isSoundCloud = isSc)
@@ -329,11 +329,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             watchedAtMs = System.currentTimeMillis()
                         )
                     )
-                    val detectedPlatform = when (resolved.sourceHost) {
-                        "SoundCloud" -> SearchPlatform.SOUNDCLOUD
-                        "YouTube" -> SearchPlatform.YOUTUBE
-                        else -> _uiState.value.searchPlatform
-                    }
+                    val detectedPlatform = SearchPlatform.fromHost(resolved.sourceHost)
+                        ?: _uiState.value.searchPlatform
                     _uiState.value = _uiState.value.copy(
                         isExtracting = false,
                         loadingUrl = null,

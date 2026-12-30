@@ -4,6 +4,7 @@ import com.vmapps.stream.data.ChannelProfile
 import com.vmapps.stream.data.DownloadOption
 import com.vmapps.stream.data.PlaylistItem
 import com.vmapps.stream.data.AudioTrackOption
+import com.vmapps.stream.data.SearchPlatform
 import com.vmapps.stream.data.ResolvedStream
 import org.schabi.newpipe.extractor.stream.AudioTrackType
 import com.vmapps.stream.data.StreamQuality
@@ -134,7 +135,36 @@ object NewPipeEngine {
         }
     }
 
-    fun isSoundCloudUrl(url: String): Boolean = "soundcloud.com" in url.lowercase()
+    fun isSoundCloudUrl(url: String): Boolean = SearchPlatform.fromUrl(url) == SearchPlatform.SOUNDCLOUD
+
+    fun serviceForPlatform(platform: SearchPlatform): StreamingService = when (platform) {
+        SearchPlatform.YOUTUBE -> ServiceList.YouTube
+        SearchPlatform.SOUNDCLOUD -> ServiceList.SoundCloud
+        SearchPlatform.PEERTUBE -> ServiceList.PeerTube
+        SearchPlatform.BANDCAMP -> ServiceList.Bandcamp
+        SearchPlatform.MEDIACCC -> ServiceList.MediaCCC
+    }
+
+    fun serviceForUrl(url: String): StreamingService {
+        val platform = SearchPlatform.fromUrl(url)
+        return if (platform != null) serviceForPlatform(platform) else ServiceList.YouTube
+    }
+
+    fun hostLabelForService(svc: StreamingService): String = when (svc.serviceId) {
+        ServiceList.SoundCloud.serviceId -> SearchPlatform.SOUNDCLOUD.label
+        ServiceList.PeerTube.serviceId -> SearchPlatform.PEERTUBE.label
+        ServiceList.Bandcamp.serviceId -> SearchPlatform.BANDCAMP.label
+        ServiceList.MediaCCC.serviceId -> SearchPlatform.MEDIACCC.label
+        else -> SearchPlatform.YOUTUBE.label
+    }
+
+    suspend fun searchPlatform(
+        platform: SearchPlatform,
+        query: String,
+        limit: Int = 20
+    ): Result<List<StreamSearchResult>> {
+        return searchWithService(serviceForPlatform(platform), query, limit)
+    }
 
     fun clearCachedStream(url: String) {
         synchronized(streamCache) {
@@ -185,18 +215,19 @@ object NewPipeEngine {
     }
 
 
-    suspend fun searchSoundCloud(
+    suspend fun searchWithService(
+        svc: StreamingService,
         query: String,
         limit: Int = 20
     ): Result<List<StreamSearchResult>> = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
         if (cleanQuery.isBlank()) return@withContext Result.success(emptyList())
+        val hostLabel = hostLabelForService(svc)
         runCatching {
             ensureInitialized()
-            val sc = ServiceList.SoundCloud
-            val qh = sc.searchQHFactory.fromQuery(cleanQuery)
-            val info = SearchInfo.getInfo(sc, qh)
-            lastSearchService = sc
+            val qh = svc.searchQHFactory.fromQuery(cleanQuery)
+            val info = SearchInfo.getInfo(svc, qh)
+            lastSearchService = svc
             lastSearchHandler = qh
             lastSearchNextPage = if (info.hasNextPage()) info.nextPage else null
             info.relatedItems
@@ -208,18 +239,25 @@ object NewPipeEngine {
                         ?.url
                         .orEmpty()
                     StreamSearchResult(
-                        id = item.url,
+                        id = if (hostLabel == SearchPlatform.YOUTUBE.label) {
+                            item.url.substringAfter("v=", item.url).substringBefore("&")
+                        } else item.url,
                         title = item.name.orEmpty(),
-                        uploader = item.uploaderName.orEmpty().ifBlank { "SoundCloud" },
+                        uploader = item.uploaderName.orEmpty().ifBlank { hostLabel },
                         durationSec = item.duration.coerceAtLeast(0L),
                         url = item.url,
-                        sourceHost = "SoundCloud",
+                        sourceHost = hostLabel,
                         thumbnailUrl = thumb,
                         viewCount = item.viewCount
                     )
                 }
         }
     }
+
+    suspend fun searchSoundCloud(
+        query: String,
+        limit: Int = 20
+    ): Result<List<StreamSearchResult>> = searchWithService(ServiceList.SoundCloud, query, limit)
 
     suspend fun searchMore(): Result<Pair<List<StreamSearchResult>, Boolean>> = withContext(Dispatchers.IO) {
         runCatching {
@@ -229,13 +267,13 @@ object NewPipeEngine {
             val page = lastSearchNextPage ?: return@runCatching emptyList<StreamSearchResult>() to false
             val more = SearchInfo.getMoreItems(svc, qh, page)
             lastSearchNextPage = if (more.hasNextPage()) more.nextPage else null
-            val host = if (svc == ServiceList.SoundCloud) "SoundCloud" else "YouTube"
+            val host = hostLabelForService(svc)
             val items = more.items
                 .filterIsInstance<StreamInfoItem>()
                 .map { item ->
                     val thumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
                     StreamSearchResult(
-                        id = if (host == "SoundCloud") item.url else item.url.substringAfter("v=", item.url).substringBefore("&"),
+                        id = if (host != SearchPlatform.YOUTUBE.label) item.url else item.url.substringAfter("v=", item.url).substringBefore("&"),
                         title = item.name.orEmpty(),
                         uploader = item.uploaderName.orEmpty().ifBlank { host },
                         durationSec = item.duration.coerceAtLeast(0L),
@@ -259,7 +297,7 @@ object NewPipeEngine {
         runCatching {
             ensureInitialized()
             val info = (if (useCache) getFreshCached(cleanUrl) else null) ?: run {
-                val svc = if (isSoundCloudUrl(cleanUrl)) ServiceList.SoundCloud else ServiceList.YouTube
+                val svc = serviceForUrl(cleanUrl)
                 StreamInfo.getInfo(svc, cleanUrl)
             }.also { fetched ->
                 putCached(cleanUrl, fetched)
@@ -398,9 +436,10 @@ object NewPipeEngine {
         val cleanUrl = channelUrl.trim()
         runCatching {
             ensureInitialized()
-            val yt = ServiceList.YouTube
-            val info = ChannelInfo.getInfo(yt, cleanUrl)
-            val channelName = info.name.orEmpty().ifBlank { "YouTube" }
+            val svc = serviceForUrl(cleanUrl)
+            val hostLabel = hostLabelForService(svc)
+            val info = ChannelInfo.getInfo(svc, cleanUrl)
+            val channelName = info.name.orEmpty().ifBlank { hostLabel }
             val avatar = info.avatars.maxByOrNull { it.width * it.height }?.url.orEmpty()
 
             val videosTab = info.tabs.firstOrNull { tab ->
@@ -410,7 +449,7 @@ object NewPipeEngine {
             var hasMore = false
             val videos = if (videosTab != null) {
                 runCatching {
-                    val tabInfo = ChannelTabInfo.getInfo(yt, videosTab)
+                    val tabInfo = ChannelTabInfo.getInfo(svc, videosTab)
                     synchronized(channelVideosHandler) {
                         channelVideosHandler[cleanUrl] = videosTab
                         channelNextPage[cleanUrl] = tabInfo.nextPage
@@ -441,7 +480,7 @@ object NewPipeEngine {
             }
             val playlists = if (playlistsTab != null) {
                 runCatching {
-                    val plTabInfo = ChannelTabInfo.getInfo(yt, playlistsTab)
+                    val plTabInfo = ChannelTabInfo.getInfo(svc, playlistsTab)
                     plTabInfo.relatedItems
                         .filterIsInstance<PlaylistInfoItem>()
                         .map { item ->
@@ -577,7 +616,7 @@ object NewPipeEngine {
         runCatching {
             ensureInitialized()
             val info = getFreshCached(cleanUrl) ?: run {
-                val svc = if (isSoundCloudUrl(cleanUrl)) ServiceList.SoundCloud else ServiceList.YouTube
+                val svc = serviceForUrl(cleanUrl)
                 StreamInfo.getInfo(svc, cleanUrl)
             }.also { fetched ->
                 putCached(cleanUrl, fetched)
@@ -732,13 +771,13 @@ object NewPipeEngine {
 
     suspend fun getSearchSuggestions(
         query: String,
-        isSoundCloud: Boolean
+        platform: SearchPlatform = SearchPlatform.YOUTUBE
     ): List<String> = withContext(Dispatchers.IO) {
         val clean = query.trim()
         if (clean.length < 2) return@withContext emptyList()
         runCatching {
             ensureInitialized()
-            val svc = if (isSoundCloud) ServiceList.SoundCloud else ServiceList.YouTube
+            val svc = serviceForPlatform(platform)
             svc.suggestionExtractor.suggestionList(clean)
                 .filter { it.isNotBlank() }
                 .distinct()

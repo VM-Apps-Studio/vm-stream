@@ -186,4 +186,6 @@
     <string name="update_notif_ready_body">VM Stream v%1$s (%2$d) इंस्टॉल करने के लिए तैयार है</string>
     <string name="update_notif_failed_title">अपडेट डाउनलोड विफल रहा</string>
     <string name="update_notif_failed_body">VM Stream खोलकर फिर से कोशिश करें</string>
+    <string name="audio_only_badge">केवल ऑडियो</string>
+    <string name="platform_audio_only_hint">केवल ऑडियो · MP3</string>
 </resources>
