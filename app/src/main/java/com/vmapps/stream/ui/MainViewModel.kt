@@ -101,6 +101,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var sleepJob: Job? = null
     private var progressSaverJob: Job? = null
     private var lastHandledClipboardUrl: String? = null
+    private var lastHandledClipboardTimestampMs: Long = -1L
     private var clipboardDetectedAtMs: Long = 0L
     private val downloadJobs = mutableMapOf<String, Job>()
     private val notifIdSeq = AtomicInteger(4000)
@@ -1007,7 +1008,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.value = _uiState.value.copy(resumeToastText = null)
     }
 
-    fun onClipboardUrlDetected(rawText: String?, appAlreadyOpen: Boolean = false) {
+    fun onClipboardUrlDetected(rawText: String?, appAlreadyOpen: Boolean = false, clipTimestampMs: Long = 0L) {
         val expiryMin = settings.value.clipboardExpiryMinutes
         if (expiryMin <= 0) {
             _uiState.value = _uiState.value.copy(detectedClipboardUrl = null, detectedClipboardHost = "")
@@ -1023,24 +1024,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val extracted = UrlHelper.extractFirstUrl(rawText) ?: return
         // Only detect genuine video/audio platform links or direct media URLs — ignore random web/JSON/APK links
         if (!UrlHelper.isSupportedMediaUrl(extracted)) return
-        if (extracted == lastHandledClipboardUrl) return
-        if (extracted == currentStream.value?.sourceUrl) return
+        val isSameHandledClip = extracted == lastHandledClipboardUrl &&
+            (clipTimestampMs <= 0L || clipTimestampMs == lastHandledClipboardTimestampMs)
+        if (isSameHandledClip) return
         if (_uiState.value.selectedTab != 0) return
         lastHandledClipboardUrl = extracted
+        lastHandledClipboardTimestampMs = clipTimestampMs
         clipboardDetectedAtMs = now
         val host = UrlHelper.hostLabel(extracted)
-        if (appAlreadyOpen) {
-            // App is already open: show sleek badge without overwriting current search text
+        val detectedPlatform = SearchPlatform.fromUrl(extracted) ?: _uiState.value.searchPlatform
+        if (appAlreadyOpen && _uiState.value.query.isNotBlank()) {
+            // User is actively typing: show smart chip without overwriting current text
             _uiState.value = _uiState.value.copy(
                 detectedClipboardUrl = extracted,
                 detectedClipboardHost = host
             )
         } else {
-            // App opened from background/launch: pre-fill supported media link in search bar
+            // Fresh copy (including re-copying the same link): auto-fill search bar, sync platform icon & open keyboard
             _uiState.value = _uiState.value.copy(
                 query = extracted,
+                searchPlatform = detectedPlatform,
                 detectedClipboardUrl = extracted,
-                detectedClipboardHost = host
+                detectedClipboardHost = host,
+                focusSearchTick = _uiState.value.focusSearchTick + 1
             )
         }
     }

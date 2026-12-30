@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.ClosedCaption
-import com.vmapps.stream.data.SubtitleOption
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -559,7 +558,7 @@ internal fun SmartReloadPill(onClick: () -> Unit) {
 internal fun PlayerSubtitleDialog(
     stream: ResolvedStream,
     onDismiss: () -> Unit,
-    onSelectSubtitle: (SubtitleOption?) -> Unit
+    onSelectSubtitle: (String?) -> Unit
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
@@ -610,7 +609,7 @@ internal fun PlayerSubtitleDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
-                                onSelectSubtitle(sub)
+                                onSelectSubtitle(sub.id)
                                 onDismiss()
                             }
                             .padding(horizontal = 8.dp, vertical = 12.dp),

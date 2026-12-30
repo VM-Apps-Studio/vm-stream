@@ -586,7 +586,10 @@ class MainActivity : ComponentActivity() {
         runCatching {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-            viewModel.onClipboardUrlDetected(clipText, appAlreadyOpen = true)
+            val clipTs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                cm?.primaryClipDescription?.timestamp ?: 0L
+            } else 0L
+            viewModel.onClipboardUrlDetected(clipText, appAlreadyOpen = true, clipTimestampMs = clipTs)
         }
     }
 
@@ -657,7 +660,10 @@ class MainActivity : ComponentActivity() {
             runCatching {
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                 val clipText = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
-                viewModel.onClipboardUrlDetected(clipText, appAlreadyOpen = false)
+                val clipTs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    cm?.primaryClipDescription?.timestamp ?: 0L
+                } else 0L
+                viewModel.onClipboardUrlDetected(clipText, appAlreadyOpen = false, clipTimestampMs = clipTs)
             }
         }
     }

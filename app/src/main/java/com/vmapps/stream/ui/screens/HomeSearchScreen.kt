@@ -101,6 +101,7 @@ private fun platformIcon(platform: SearchPlatform) = when (platform) {
     SearchPlatform.MEDIACCC -> Icons.Rounded.Slideshow
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeSearchScreen(
     state: StreamUiState,
@@ -305,8 +306,8 @@ fun HomeSearchScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
-                    trailingIcon = {
-                        if (state.query.isNotEmpty()) {
+                    trailingIcon = if (state.query.isNotEmpty()) {
+                        {
                             IconButton(onClick = { onQueryChange("") }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Clear,
@@ -314,29 +315,8 @@ fun HomeSearchScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        } else {
-                            IconButton(
-                                onClick = {
-                                    val clip = clipboard.getText()?.text.orEmpty()
-                                    val url = UrlHelper.extractFirstUrl(clip)
-                                    if (url != null) {
-                                        onQueryChange(url)
-                                        onPlayVideo(url)
-                                    } else if (clip.isNotBlank()) {
-                                        onQueryChange(clip.trim())
-                                    } else {
-                                        onClipboardError()
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentPaste,
-                                    contentDescription = stringResource(R.string.action_paste),
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
                         }
-                    },
+                    } else null,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(
@@ -383,13 +363,24 @@ fun HomeSearchScreen(
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onPlayClipboardVideo() }
                 ) {
-                    Text(
-                        text = stringResource(R.string.clipboard_link_found, state.detectedClipboardHost.ifBlank { "Link" }),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentPaste,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.clipboard_link_found, state.detectedClipboardHost.ifBlank { "Link" }),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
                 IconButton(
                     onClick = onDismissClipboard,
