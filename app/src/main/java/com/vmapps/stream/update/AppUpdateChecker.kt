@@ -1,5 +1,9 @@
 package com.vmapps.stream.update
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -8,9 +12,21 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.vmapps.stream.BuildConfig
+import com.vmapps.stream.MainActivity
+import com.vmapps.stream.R
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -24,11 +40,25 @@ data class AppUpdateInfo(
     val userNotes: String
 )
 
+data class UpdateDownloadState(
+    val activeInfo: AppUpdateInfo? = null,
+    val isDownloading: Boolean = false,
+    val progress: Int = 0,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = -1L,
+    val readyFile: File? = null,
+    val failedMessage: String? = null
+)
+
 object AppUpdateChecker {
 
     const val APP_KEY = "vm-stream"
     const val MANIFEST_URL =
         "https://raw.githubusercontent.com/VM-Apps-Studio/vm-app-releases/main/versions.json"
+
+    private const val CHANNEL_PROGRESS_ID = "vm_stream_updates_progress"
+    private const val CHANNEL_READY_ID = "vm_stream_updates_ready"
+    private const val NOTIFICATION_ID = 4701
 
     private val KNOWN_KEYS = listOf(
         "vm-stream",
@@ -41,6 +71,12 @@ object AppUpdateChecker {
     private const val PREFS_NAME = "vm_stream_update_prefs"
     private const val KEY_PENDING_APK_PATH = "pending_apk_path"
     private const val KEY_PENDING_VERSION_CODE = "pending_version_code"
+
+    private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var activeDownloadJob: Job? = null
+
+    private val _downloadState = MutableStateFlow(UpdateDownloadState())
+    val downloadState: StateFlow<UpdateDownloadState> = _downloadState.asStateFlow()
 
     private val RAW_FILE_REGEX = Regex(
         """\b[\w\-/]+\.(kt|kts|java|gradle|js|ts|tsx|xml|json|yml|yaml|py|sh|rs|toml|md)\b""",
@@ -127,6 +163,242 @@ object AppUpdateChecker {
         val updatesDir = File(context.cacheDir, "updates")
         val finalFile = File(updatesDir, "${APP_KEY}-v${info.versionName}-b${info.versionCode}.apk")
         return finalFile.takeIf { it.exists() && isValidApk(context, it, info.versionCode) }
+    }
+
+    fun startBackgroundDownload(context: Context, info: AppUpdateInfo) {
+        val appCtx = context.applicationContext
+        val current = _downloadState.value
+        if (current.isDownloading && current.activeInfo?.versionCode == info.versionCode && activeDownloadJob?.isActive == true) {
+            return
+        }
+
+        val cached = getCachedApkIfValid(appCtx, info)
+        if (cached != null) {
+            _downloadState.value = UpdateDownloadState(
+                activeInfo = info,
+                isDownloading = false,
+                progress = 100,
+                downloadedBytes = cached.length(),
+                totalBytes = cached.length(),
+                readyFile = cached
+            )
+            postReadyNotification(appCtx, info, cached)
+            return
+        }
+
+        activeDownloadJob?.cancel()
+        ensureNotificationChannels(appCtx)
+
+        _downloadState.value = UpdateDownloadState(
+            activeInfo = info,
+            isDownloading = true,
+            progress = 0,
+            downloadedBytes = 0L,
+            totalBytes = -1L,
+            readyFile = null,
+            failedMessage = null
+        )
+        postProgressNotification(appCtx, info, 0, indeterminate = true)
+
+        activeDownloadJob = downloadScope.launch {
+            var lastNotifTimeMs = 0L
+            var lastNotifPct = -1
+
+            val result = downloadAndPrepareApk(appCtx, info) { pct, downloaded, total ->
+                _downloadState.value = _downloadState.value.copy(
+                    activeInfo = info,
+                    isDownloading = true,
+                    progress = pct,
+                    downloadedBytes = downloaded,
+                    totalBytes = total,
+                    readyFile = null,
+                    failedMessage = null
+                )
+                val now = System.currentTimeMillis()
+                val indeterminate = total <= 0L
+                if (now - lastNotifTimeMs >= 500L || (pct - lastNotifPct >= 2) || pct == 100) {
+                    lastNotifTimeMs = now
+                    lastNotifPct = pct
+                    postProgressNotification(appCtx, info, pct, indeterminate = indeterminate)
+                }
+            }
+
+            result.onSuccess { file ->
+                _downloadState.value = UpdateDownloadState(
+                    activeInfo = info,
+                    isDownloading = false,
+                    progress = 100,
+                    downloadedBytes = file.length(),
+                    totalBytes = file.length(),
+                    readyFile = file,
+                    failedMessage = null
+                )
+                postReadyNotification(appCtx, info, file)
+            }.onFailure { err ->
+                _downloadState.value = UpdateDownloadState(
+                    activeInfo = info,
+                    isDownloading = false,
+                    progress = 0,
+                    downloadedBytes = 0L,
+                    totalBytes = -1L,
+                    readyFile = null,
+                    failedMessage = err.message ?: "FAILED"
+                )
+                postFailedNotification(appCtx)
+            }
+        }
+    }
+
+    fun clearReadyState() {
+        _downloadState.value = UpdateDownloadState()
+    }
+
+    fun cancelUpdateNotification(context: Context) {
+        runCatching {
+            NotificationManagerCompat.from(context.applicationContext).cancel(NOTIFICATION_ID)
+        }
+    }
+
+    private fun canPostNotifications(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
+        }
+        return runCatching {
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }.getOrDefault(false)
+    }
+
+    private fun ensureNotificationChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val progressChannel = NotificationChannel(
+            CHANNEL_PROGRESS_ID,
+            context.getString(R.string.update_notif_channel_progress),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            setShowBadge(false)
+            enableVibration(false)
+            setSound(null, null)
+        }
+        val readyChannel = NotificationChannel(
+            CHANNEL_READY_ID,
+            context.getString(R.string.update_notif_channel_ready),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            setShowBadge(true)
+        }
+        nm.createNotificationChannel(progressChannel)
+        nm.createNotificationChannel(readyChannel)
+    }
+
+    private fun buildOpenAppPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return PendingIntent.getActivity(context, NOTIFICATION_ID, intent, flags)
+    }
+
+    private fun buildInstallPendingIntent(
+        context: Context,
+        apkFile: File
+    ): PendingIntent {
+        val canInstallDirectly = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            context.packageManager.canRequestPackageInstalls()
+        val intent = if (canInstallDirectly) {
+            runCatching {
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    apkFile
+                )
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "application/vnd.android.package-archive")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }.getOrElse {
+                Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+            }
+        } else {
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return PendingIntent.getActivity(context, NOTIFICATION_ID + 1, intent, flags)
+    }
+
+    private fun postProgressNotification(
+        context: Context,
+        info: AppUpdateInfo,
+        progress: Int,
+        indeterminate: Boolean
+    ) {
+        if (!canPostNotifications(context)) return
+        ensureNotificationChannels(context)
+        val versionLabel = "v${info.versionName} (${info.versionCode})"
+        val notification = NotificationCompat.Builder(context, CHANNEL_PROGRESS_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle(context.getString(R.string.update_notif_downloading_title, versionLabel))
+            .setContentText(
+                if (indeterminate) context.getString(R.string.update_checking)
+                else context.getString(R.string.update_downloading_pct, progress.coerceIn(0, 100))
+            )
+            .setProgress(100, progress.coerceIn(0, 100), indeterminate)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(buildOpenAppPendingIntent(context))
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun postReadyNotification(context: Context, info: AppUpdateInfo, apkFile: File) {
+        if (!canPostNotifications(context)) return
+        ensureNotificationChannels(context)
+        val notification = NotificationCompat.Builder(context, CHANNEL_READY_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(context.getString(R.string.update_notif_ready_title))
+            .setContentText(
+                context.getString(
+                    R.string.update_notif_ready_body,
+                    info.versionName,
+                    info.versionCode.toInt()
+                )
+            )
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(buildInstallPendingIntent(context, apkFile))
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun postFailedNotification(context: Context) {
+        if (!canPostNotifications(context)) return
+        ensureNotificationChannels(context)
+        val notification = NotificationCompat.Builder(context, CHANNEL_READY_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(context.getString(R.string.update_notif_failed_title))
+            .setContentText(context.getString(R.string.update_notif_failed_body))
+            .setAutoCancel(true)
+            .setOngoing(false)
+            .setContentIntent(buildOpenAppPendingIntent(context))
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        }
     }
 
     suspend fun downloadAndPrepareApk(

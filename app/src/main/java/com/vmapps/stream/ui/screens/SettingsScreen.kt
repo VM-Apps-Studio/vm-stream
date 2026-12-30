@@ -471,7 +471,7 @@ fun UpdateAvailableDialog(
     state.pendingUpdate?.let { info ->
         val cached = AppUpdateChecker.getCachedApkIfValid(context, info) != null
         val downloading = state.isDownloadingUpdate
-        Dialog(onDismissRequest = { if (!downloading) onDismissUpdate() }) {
+        Dialog(onDismissRequest = onDismissUpdate) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
@@ -514,14 +514,12 @@ fun UpdateAvailableDialog(
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh
                             ) {
                                 Text(
-                                    text = stringResource(
-                                        R.string.version_format,
-                                        info.versionName,
-                                        info.versionCode.toInt()
-                                    ),
+                                    text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) → v${info.versionName} (${info.versionCode})",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                 )
                             }
@@ -576,6 +574,18 @@ fun UpdateAvailableDialog(
                                         .background(MaterialTheme.colorScheme.primary)
                                 )
                             }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = onDismissUpdate) {
+                                    Text(
+                                        text = stringResource(R.string.update_hide),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
                         }
                     } else {
                         Row(
@@ -584,16 +594,26 @@ fun UpdateAvailableDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TextButton(onClick = onDismissUpdate) {
-                                Text(stringResource(R.string.update_cancel))
+                                Text(
+                                    text = stringResource(R.string.update_cancel),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Button(
-                                onClick = onDownloadInstallUpdate,
-                                shape = RoundedCornerShape(12.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                    .clickable(onClick = onDownloadInstallUpdate)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
                             ) {
                                 Text(
                                     text = if (cached) stringResource(R.string.update_install)
-                                    else stringResource(R.string.update_download)
+                                    else stringResource(R.string.update_download),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }

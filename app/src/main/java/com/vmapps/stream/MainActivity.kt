@@ -622,6 +622,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        val isPip = inPipModeState.value || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode)
+        if (!isChangingConfigurations && !isPip) {
+            val stream = viewModel.currentStream.value
+            if (stream != null && !stream.isAudioOnly) {
+                viewModel.activePlayer.value?.pause()
+            }
+        }
         viewModel.trimCacheInBackground()
     }
 

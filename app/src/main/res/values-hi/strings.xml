@@ -80,7 +80,7 @@
     <string name="update_checking">जाँच जारी है…</string>
     <string name="update_up_to_date">आप पहले से नवीनतम वर्ज़न पर हैं</string>
     <string name="update_available_title">नया अपडेट उपलब्ध है</string>
-    <string name="update_download">डाउनलोड व अपडेट करें</string>
+    <string name="update_download">डाउनलोड व इंस्टॉल करें</string>
     <string name="update_install">इंस्टॉल करें</string>
     <string name="update_cancel">बाद में</string>
     <string name="update_failed">अपडेट जाँच विफल रही</string>
@@ -178,4 +178,12 @@
     <string name="action_speed">प्लेबैक स्पीड</string>
     <string name="action_sleep_timer">स्लीप टाइमर</string>
     <string name="action_more_options">अधिक विकल्प</string>
+    <string name="update_hide">छुपाएँ</string>
+    <string name="update_notif_channel_progress">ऐप अपडेट प्रगति</string>
+    <string name="update_notif_channel_ready">ऐप अपडेट तैयार</string>
+    <string name="update_notif_downloading_title">VM Stream %1$s डाउनलोड हो रहा है</string>
+    <string name="update_notif_ready_title">अपडेट तैयार · इंस्टॉल करने के लिए टैप करें</string>
+    <string name="update_notif_ready_body">VM Stream v%1$s (%2$d) इंस्टॉल करने के लिए तैयार है</string>
+    <string name="update_notif_failed_title">अपडेट डाउनलोड विफल रहा</string>
+    <string name="update_notif_failed_body">VM Stream खोलकर फिर से कोशिश करें</string>
 </resources>

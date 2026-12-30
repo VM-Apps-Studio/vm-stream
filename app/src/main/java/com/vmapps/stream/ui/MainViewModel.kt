@@ -1109,6 +1109,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             kotlinx.coroutines.delay(1_500L)
             checkForAppUpdate(silent = true)
         }
+        viewModelScope.launch {
+            AppUpdateChecker.downloadState.collect { dl ->
+                val active = dl.activeInfo
+                if (active != null) {
+                    _uiState.value = _uiState.value.copy(
+                        pendingUpdate = _uiState.value.pendingUpdate ?: if (dl.isDownloading || dl.readyFile != null) active else null,
+                        isDownloadingUpdate = dl.isDownloading,
+                        updateProgress = if (dl.isDownloading) dl.progress else if (dl.readyFile != null) 100 else null,
+                        updateDownloadedBytes = dl.downloadedBytes,
+                        updateTotalBytes = dl.totalBytes,
+                        updateMessage = if (dl.failedMessage != null) "FAILED" else _uiState.value.updateMessage
+                    )
+                }
+            }
+        }
     }
 
     fun checkForAppUpdate(silent: Boolean = false) {
@@ -1143,12 +1158,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissUpdateDialog() {
-        if (_uiState.value.isDownloadingUpdate) return
         _uiState.value = _uiState.value.copy(
-            pendingUpdate = null,
-            updateProgress = null,
-            updateDownloadedBytes = 0L,
-            updateTotalBytes = -1L
+            pendingUpdate = null
         )
     }
 
@@ -1158,7 +1169,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val info = _uiState.value.pendingUpdate ?: return
         val cached = AppUpdateChecker.getCachedApkIfValid(ctx, info)
         if (cached != null) {
-            // Immediately close update dialog and hand off to Android installer
+            AppUpdateChecker.cancelUpdateNotification(ctx)
+            AppUpdateChecker.clearReadyState()
             _uiState.value = _uiState.value.copy(
                 pendingUpdate = null,
                 isDownloadingUpdate = false,
@@ -1169,40 +1181,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppUpdateChecker.installOrRequestPermission(ctx, cached, info.versionCode)
             return
         }
-        viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(
-                isDownloadingUpdate = true,
-                updateProgress = 0,
-                updateDownloadedBytes = 0L,
-                updateTotalBytes = -1L,
-                updateMessage = null
-            )
-            AppUpdateChecker.downloadAndPrepareApk(ctx, info) { progress, downloaded, total ->
-                _uiState.value = _uiState.value.copy(
-                    updateProgress = progress,
-                    updateDownloadedBytes = downloaded,
-                    updateTotalBytes = total
-                )
-            }.onSuccess { file ->
-                // Immediately dismiss dialog before launching installer so it never stays stuck at 100%
-                _uiState.value = _uiState.value.copy(
-                    pendingUpdate = null,
-                    isDownloadingUpdate = false,
-                    updateProgress = null,
-                    updateDownloadedBytes = 0L,
-                    updateTotalBytes = -1L
-                )
-                AppUpdateChecker.installOrRequestPermission(ctx, file, info.versionCode)
-            }.onFailure {
-                _uiState.value = _uiState.value.copy(
-                    isDownloadingUpdate = false,
-                    updateProgress = null,
-                    updateDownloadedBytes = 0L,
-                    updateTotalBytes = -1L,
-                    updateMessage = "FAILED"
-                )
-            }
-        }
+        _uiState.value = _uiState.value.copy(updateMessage = null)
+        AppUpdateChecker.startBackgroundDownload(ctx, info)
     }
 
     override fun onCleared() {
