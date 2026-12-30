@@ -453,12 +453,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if ((mode == StreamMode.AUDIO) == stream.isAudioOnly) return
-        val pos = activePlayer.value?.currentPosition ?: 0L
+        val p = activePlayer.value
+        val pos = p?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        p?.playWhenReady = false
+        p?.stop()
+        PlaybackHolder.updateBuffering(false)
+        if (mode == StreamMode.AUDIO && !stream.audioUrl.isNullOrBlank()) {
+            val ctx = getApplication<Application>()
+            playJob?.cancel()
+            val updated = stream.copy(isAudioOnly = true, isMerged = false)
+            _uiState.value = _uiState.value.copy(
+                activeMode = StreamMode.AUDIO,
+                isExtracting = false,
+                loadingUrl = null,
+                errorMessage = null
+            )
+            PlaybackService.loadAndPlay(ctx, updated, pos)
+            return
+        }
         playUrl(
             url = stream.sourceUrl,
             forceAudioOnly = mode == StreamMode.AUDIO,
             qualityOverride = _uiState.value.activeQuality,
-            resumePositionMs = pos
+            resumePositionMs = pos,
+            useCache = true
         )
     }
 
@@ -506,14 +524,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun retryCurrentStream() {
         val stream = currentStream.value ?: return
-        val resumePos = activePlayer.value?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        val p = activePlayer.value
+        val resumePos = p?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        p?.playWhenReady = false
+        p?.stop()
+        PlaybackHolder.updatePlaying(false)
+        PlaybackHolder.updateBuffering(false)
         StreamExtractor.clearCachedMetadata(stream.sourceUrl)
         playUrl(
             url = stream.sourceUrl,
             forceAudioOnly = stream.isAudioOnly,
             qualityOverride = _uiState.value.activeQuality,
             resumePositionMs = resumePos,
-            clientIndex = (stream.clientIndex + 1) % 3,
+            clientIndex = 0,
             useCache = false
         )
     }

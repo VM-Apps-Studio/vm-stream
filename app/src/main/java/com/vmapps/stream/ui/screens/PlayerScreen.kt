@@ -966,6 +966,51 @@ fun PlayerScreen(
                     }
                 }
                 if (!state.isExtracting && stream != null && !stream.isAudioOnly && player != null) {
+                    if (isScreenLocked) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable(
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                                    indication = null
+                                ) { controlsVisible = !controlsVisible }
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = controlsVisible,
+                                enter = fadeIn(tween(160)),
+                                exit = fadeOut(tween(200)),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 14.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color.Black.copy(alpha = 0.72f),
+                                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f)),
+                                    modifier = Modifier.clickable { isScreenLocked = false }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.LockOpen,
+                                            contentDescription = stringResource(R.string.action_unlock),
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.action_unlock),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     androidx.compose.animation.AnimatedVisibility(
                         visible = controlsVisible && !isScreenLocked,
                         enter = fadeIn(tween(180)),
@@ -1243,7 +1288,7 @@ fun PlayerScreen(
                                     shareCtx.startActivity(
                                         Intent(Intent.ACTION_VIEW).apply {
                                             setDataAndType(Uri.parse(stream.sourceUrl), mime)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                                         }
                                     )
                                 }
@@ -1290,7 +1335,10 @@ fun PlayerScreen(
                                 }
                             }
                             runCatching {
-                                shareCtx.startActivity(Intent.createChooser(sendIntent, null))
+                                val chooser = Intent.createChooser(sendIntent, null).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                shareCtx.startActivity(chooser)
                             }
                         }
                     ) {
@@ -1659,9 +1707,9 @@ private fun PlayerSettingsSheet(
             )
             if (!stream.isAudioOnly) {
                 PlayerSheetRow(
-                    icon = if (isScreenLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
-                    title = stringResource(if (isScreenLocked) R.string.action_unlock else R.string.action_lock_screen),
-                    value = null,
+                    icon = if (isScreenLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                    title = stringResource(R.string.action_lock_screen),
+                    value = stringResource(if (isScreenLocked) R.string.screen_locked_hint else R.string.action_unlock),
                     onClick = { onDismiss(); onToggleLock() }
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
