@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -53,6 +54,9 @@ object PlaybackHolder {
 
     @Volatile
     internal var fallbackTriedForUrl: String? = null
+
+    @Volatile
+    internal var autoRefreshTriedForKey: String? = null
 
     @Volatile
     internal var lastRenderedSourceUrl: String? = null
@@ -210,6 +214,18 @@ class PlaybackService : MediaSessionService() {
                         qualityLabel = "Direct"
                     )
                     playOnPlayer(exoPlayer, downgraded, exoPlayer.currentPosition.coerceAtLeast(0L))
+                } else if (cur != null && isRecoverableNetworkOrExpiredError(error)) {
+                    val refreshKey = "${cur.sourceUrl}@${exoPlayer.currentPosition / 30_000L}"
+                    if (PlaybackHolder.autoRefreshTriedForKey != refreshKey &&
+                        com.vmapps.stream.engine.StreamExtractor.isYouTubeUrl(cur.sourceUrl)
+                    ) {
+                        PlaybackHolder.autoRefreshTriedForKey = refreshKey
+                        PlaybackHolder.requestClientRetry(cur, 0)
+                    } else if (cur.clientIndex < 2 && com.vmapps.stream.engine.StreamExtractor.isYouTubeUrl(cur.sourceUrl)) {
+                        PlaybackHolder.requestClientRetry(cur, cur.clientIndex + 1)
+                    } else {
+                        PlaybackHolder.updateError(describePlaybackError(error))
+                    }
                 } else {
                     val detailed = describePlaybackError(error)
                     if (cur != null && cur.clientIndex < 2 && com.vmapps.stream.engine.StreamExtractor.isYouTubeUrl(cur.sourceUrl)) {
@@ -269,16 +285,43 @@ class PlaybackService : MediaSessionService() {
     }
 
     companion object {
+        private fun fastRetryPolicy(): LoadErrorHandlingPolicy = object : DefaultLoadErrorHandlingPolicy(2) {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+                return if (loadErrorInfo.errorCount <= 1) 400L else 800L
+            }
+        }
+
+        private fun isRecoverableNetworkOrExpiredError(error: PlaybackException): Boolean {
+            if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+            ) return true
+            var cause: Throwable? = error.cause
+            while (cause != null) {
+                if (cause is java.net.UnknownHostException) return true
+                if (cause is HttpDataSource.InvalidResponseCodeException &&
+                    (cause.responseCode == 403 || cause.responseCode == 410 || cause.responseCode == 404)
+                ) return true
+                cause = cause.cause
+            }
+            return false
+        }
+
         private fun describePlaybackError(error: PlaybackException): String {
             var cause: Throwable? = error.cause
             while (cause != null) {
+                if (cause is java.net.UnknownHostException) {
+                    return "Network connection dropped. Please check your internet and tap Retry."
+                }
                 if (cause is HttpDataSource.InvalidResponseCodeException) {
-                    return "HTTP ${cause.responseCode} · ${cause.responseMessage ?: "Stream rejected"}"
+                    return if (cause.responseCode == 403 || cause.responseCode == 410) {
+                        "Stream link expired. Tap Retry to refresh."
+                    } else {
+                        "HTTP ${cause.responseCode} · ${cause.responseMessage ?: "Stream rejected"}"
+                    }
                 }
                 cause = cause.cause
             }
-            return error.errorCodeName.replace("ERROR_CODE_", "").replace('_', ' ') +
-                (error.cause?.localizedMessage?.let { " · $it" } ?: "")
+            return error.errorCodeName.replace("ERROR_CODE_", "").replace('_', ' ')
         }
 
         private const val DEFAULT_USER_AGENT =
@@ -338,7 +381,7 @@ class PlaybackService : MediaSessionService() {
                         .setMediaMetadata(metadata)
                         .build()
                     ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders))
-                        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
+                        .setLoadErrorHandlingPolicy(fastRetryPolicy())
                         .createMediaSource(item)
                 }
                 stream.isMerged && !stream.videoUrl.isNullOrBlank() && !stream.audioUrl.isNullOrBlank() -> {
@@ -349,8 +392,8 @@ class PlaybackService : MediaSessionService() {
                     val audioItem = MediaItem.Builder()
                         .setUri(stream.audioUrl)
                         .build()
-                    val vFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.videoHeaders)).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
-                    val aFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders)).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
+                    val vFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.videoHeaders)).setLoadErrorHandlingPolicy(fastRetryPolicy())
+                    val aFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders)).setLoadErrorHandlingPolicy(fastRetryPolicy())
                     MergingMediaSource(
                         vFactory.createMediaSource(videoItem),
                         aFactory.createMediaSource(audioItem)
@@ -364,7 +407,7 @@ class PlaybackService : MediaSessionService() {
                         .setMediaMetadata(metadata)
                         .build()
                     ProgressiveMediaSource.Factory(buildHttpFactory(headers))
-                        .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(4))
+                        .setLoadErrorHandlingPolicy(fastRetryPolicy())
                         .createMediaSource(item)
                 }
             }
@@ -394,6 +437,7 @@ class PlaybackService : MediaSessionService() {
         fun stopPlayback() {
             PlaybackHolder.pendingStream = null
             PlaybackHolder.fallbackTriedForUrl = null
+            PlaybackHolder.autoRefreshTriedForKey = null
             PlaybackHolder.lastRenderedSourceUrl = null
             PlaybackHolder.updateError(null)
             val exo = PlaybackHolder.activePlayer.value ?: return
