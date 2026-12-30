@@ -241,7 +241,7 @@ fun PlayerScreen(
     var seekOverlayTick by remember { mutableStateOf(0) }
     LaunchedEffect(seekOverlayTick) {
         if (seekOverlayTick > 0) {
-            delay(850L)
+            delay(1000L)
             seekOverlayIsForward = null
             seekOverlayAccumulatedSec = 0
         }
@@ -259,6 +259,7 @@ fun PlayerScreen(
         latestOnSeekBy(if (forward) step * 1000L else -step * 1000L)
     }
     val latestTriggerDoubleTapSeek by rememberUpdatedState(triggerDoubleTapSeek)
+    val latestSeekOverlayIsForward by rememberUpdatedState(seekOverlayIsForward)
     val latestInFullscreen by rememberUpdatedState(inFullscreen)
     val latestZoomToFill by rememberUpdatedState(zoomToFill)
     val latestZoomFillLabel by rememberUpdatedState(zoomFillLabel)
@@ -307,6 +308,16 @@ fun PlayerScreen(
                         val gestureDetector = GestureDetector(
                             ctx,
                             object : GestureDetector.SimpleOnGestureListener() {
+                                override fun onSingleTapUp(e: MotionEvent): Boolean {
+                                    val activeDir = latestSeekOverlayIsForward ?: return false
+                                    val forward = e.x >= (width.coerceAtLeast(1) / 2f)
+                                    if (forward == activeDir) {
+                                        latestTriggerDoubleTapSeek(forward)
+                                        return true
+                                    }
+                                    return false
+                                }
+
                                 override fun onDoubleTap(e: MotionEvent): Boolean {
                                     val forward = e.x >= (width.coerceAtLeast(1) / 2f)
                                     latestTriggerDoubleTapSeek(forward)
@@ -886,6 +897,16 @@ fun PlayerScreen(
                                 val gestureDetector = GestureDetector(
                                     ctx,
                                     object : GestureDetector.SimpleOnGestureListener() {
+                                        override fun onSingleTapUp(e: MotionEvent): Boolean {
+                                            val activeDir = latestSeekOverlayIsForward ?: return false
+                                            val forward = e.x >= (width.coerceAtLeast(1) / 2f)
+                                            if (forward == activeDir) {
+                                                latestTriggerDoubleTapSeek(forward)
+                                                return true
+                                            }
+                                            return false
+                                        }
+
                                         override fun onDoubleTap(e: MotionEvent): Boolean {
                                             val forward = e.x >= (width.coerceAtLeast(1) / 2f)
                                             latestTriggerDoubleTapSeek(forward)
