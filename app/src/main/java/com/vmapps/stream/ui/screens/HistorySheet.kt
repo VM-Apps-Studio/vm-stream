@@ -22,9 +22,15 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import android.content.Intent
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vmapps.stream.R
 import com.vmapps.stream.data.SavedStreamItem
+import com.vmapps.stream.data.SearchPlatform
 import com.vmapps.stream.data.UrlHelper
 import com.vmapps.stream.ui.components.ThumbnailImage
 
@@ -343,9 +350,13 @@ private fun HistoryVideoRow(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(3.dp))
+                val resolvedHost = SearchPlatform.fromUrl(item.url)?.label
+                    ?: item.sourceHost.ifBlank { UrlHelper.hostLabel(item.url) }
                 val meta = buildList {
-                    if (item.uploader.isNotBlank()) add(item.uploader)
-                    if (item.sourceHost.isNotBlank()) add(item.sourceHost)
+                    if (resolvedHost.isNotBlank()) add(resolvedHost)
+                    if (item.uploader.isNotBlank() && !item.uploader.equals(resolvedHost, ignoreCase = true)) {
+                        add(item.uploader)
+                    }
                 }.joinToString(" · ")
                 Text(
                     text = meta,
@@ -355,27 +366,79 @@ private fun HistoryVideoRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = onPlayAudio,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Headphones,
-                    contentDescription = stringResource(R.string.action_play_audio),
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            IconButton(
-                onClick = onRemove,
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.action_remove),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
+            val isAudioOnlyPlatform = SearchPlatform.isAudioOnlyUrlOrHost(item.url, item.sourceHost)
+            var menuExpanded by remember { mutableStateOf(false) }
+            val ctx = LocalContext.current
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = stringResource(R.string.action_more_options),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (isAudioOnlyPlatform) R.string.audio_only_badge
+                                    else R.string.action_play_audio
+                                )
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Headphones,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onPlayAudio()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_share)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, item.url)
+                            }
+                            ctx.startActivity(Intent.createChooser(send, null))
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_remove)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onRemove()
+                        }
+                    )
+                }
             }
         }
     }

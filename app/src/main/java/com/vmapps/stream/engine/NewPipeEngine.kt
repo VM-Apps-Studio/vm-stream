@@ -438,7 +438,7 @@ object NewPipeEngine {
                                 uploader = channelName,
                                 durationSec = item.duration.coerceAtLeast(0L),
                                 url = item.url,
-                                sourceHost = "YouTube",
+                                sourceHost = hostLabel,
                                 thumbnailUrl = rThumb,
                                 viewCount = item.viewCount
                             )

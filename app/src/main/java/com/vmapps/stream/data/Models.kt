@@ -210,19 +210,21 @@ object UrlHelper {
     }
 
     fun hostLabel(url: String): String {
+        SearchPlatform.fromUrl(url)?.let { return it.label }
         val host = runCatching { java.net.URI(url).host.orEmpty() }
             .getOrDefault("")
             .removePrefix("www.")
             .removePrefix("m.")
             .lowercase()
         return when {
-            "youtube" in host || "youtu.be" in host -> "YouTube"
             "instagram" in host -> "Instagram"
             "facebook" in host || "fb.watch" in host -> "Facebook"
             "twitter" in host || host == "x.com" -> "X"
             "reddit" in host || "redd.it" in host -> "Reddit"
             "vimeo" in host -> "Vimeo"
-            "soundcloud" in host -> "SoundCloud"
+            "dailymotion" in host || "dai.ly" in host -> "Dailymotion"
+            "rumble" in host -> "Rumble"
+            "archive.org" in host -> "Archive.org"
             "jiosaavn" in host || "saavn" in host -> "JioSaavn"
             host.isNotBlank() -> host.substringBefore('.').replaceFirstChar { it.uppercase() }
             else -> "Web"
