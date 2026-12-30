@@ -29,6 +29,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.vmapps.stream.MainActivity
 import com.vmapps.stream.data.ResolvedStream
+import com.vmapps.stream.data.SubtitleOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +49,13 @@ object PlaybackHolder {
 
     private val _playbackError = MutableStateFlow<String?>(null)
     val playbackError: StateFlow<String?> = _playbackError.asStateFlow()
+
+    private val _mediaEndedEvent = MutableStateFlow(0L)
+    val mediaEndedEvent: StateFlow<Long> = _mediaEndedEvent.asStateFlow()
+
+    fun notifyMediaEnded() {
+        _mediaEndedEvent.value = System.currentTimeMillis()
+    }
 
     private val _clientRetryEvent = MutableStateFlow<Pair<ResolvedStream, Int>?>(null)
     val clientRetryEvent: StateFlow<Pair<ResolvedStream, Int>?> = _clientRetryEvent.asStateFlow()
@@ -172,6 +180,9 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    PlaybackHolder.notifyMediaEnded()
+                }
                 val isBuf = playbackState == Player.STATE_BUFFERING
                 PlaybackHolder.updateBuffering(isBuf)
                 bufferingWatchdog?.let { mainHandler.removeCallbacks(it) }
@@ -377,20 +388,23 @@ class PlaybackService : MediaSessionService() {
                 return
             }
 
+            val activeSubtitle = stream.selectedSubtitleId?.let { id ->
+                stream.subtitles.firstOrNull { it.id == id }
+            }
             val mediaSource = when {
                 stream.isAudioOnly && !stream.audioUrl.isNullOrBlank() -> {
-                    createAdaptiveMediaSource(stream.audioUrl, stream.audioHeaders, metadata)
+                    createAdaptiveMediaSource(stream.audioUrl, stream.audioHeaders, metadata, null)
                 }
                 stream.isMerged && !stream.videoUrl.isNullOrBlank() && !stream.audioUrl.isNullOrBlank() -> {
                     MergingMediaSource(
-                        createAdaptiveMediaSource(stream.videoUrl, stream.videoHeaders, metadata),
-                        createAdaptiveMediaSource(stream.audioUrl, stream.audioHeaders, null)
+                        createAdaptiveMediaSource(stream.videoUrl, stream.videoHeaders, metadata, activeSubtitle),
+                        createAdaptiveMediaSource(stream.audioUrl, stream.audioHeaders, null, null)
                     )
                 }
                 else -> {
                     val url = stream.videoUrl ?: stream.audioUrl ?: return
                     val headers = if (stream.videoUrl != null) stream.videoHeaders else stream.audioHeaders
-                    createAdaptiveMediaSource(url, headers, metadata)
+                    createAdaptiveMediaSource(url, headers, metadata, activeSubtitle)
                 }
             }
 
@@ -413,10 +427,20 @@ class PlaybackService : MediaSessionService() {
         private fun createAdaptiveMediaSource(
             url: String,
             headers: Map<String, String>,
-            metadata: MediaMetadata? = null
+            metadata: MediaMetadata? = null,
+            subtitle: SubtitleOption? = null
         ): MediaSource {
             val builder = MediaItem.Builder().setUri(url)
             if (metadata != null) builder.setMediaMetadata(metadata)
+            if (subtitle != null) {
+                val subCfg = MediaItem.SubtitleConfiguration.Builder(android.net.Uri.parse(subtitle.url))
+                    .setMimeType(subtitle.mimeType)
+                    .setLanguage(subtitle.languageTag)
+                    .setLabel(subtitle.label)
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build()
+                builder.setSubtitleConfigurations(listOf(subCfg))
+            }
             val hls = isHlsUrl(url)
             if (hls) builder.setMimeType(MimeTypes.APPLICATION_M3U8)
             val item = builder.build()

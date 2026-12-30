@@ -198,4 +198,9 @@
     <string name="engine_ytdlp_updated">yt-dlp सफलतापूर्वक अपडेट हुआ</string>
     <string name="engine_ytdlp_failed">yt-dlp अपडेट विफल रहा</string>
     <string name="engine_ytdlp_bundled_fmt">बंडल %1$s</string>
+    <string name="search_platform_hint">%1$s में खोजें या लिंक पेस्ट…</string>
+    <string name="autoplay_on">ऑटोप्ले चालू</string>
+    <string name="autoplay_off">ऑटोप्ले बंद</string>
+    <string name="subtitles_label">सबटाइटल (CC)</string>
+    <string name="subtitles_off">बंद</string>
 </resources>

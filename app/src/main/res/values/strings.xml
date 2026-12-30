@@ -198,4 +198,9 @@
     <string name="engine_ytdlp_updated">yt-dlp updated successfully</string>
     <string name="engine_ytdlp_failed">yt-dlp update failed</string>
     <string name="engine_ytdlp_bundled_fmt">Bundled %1$s</string>
+    <string name="search_platform_hint">Search %1$s or paste…</string>
+    <string name="autoplay_on">Autoplay on</string>
+    <string name="autoplay_off">Autoplay off</string>
+    <string name="subtitles_label">Subtitles (CC)</string>
+    <string name="subtitles_off">Off</string>
 </resources>

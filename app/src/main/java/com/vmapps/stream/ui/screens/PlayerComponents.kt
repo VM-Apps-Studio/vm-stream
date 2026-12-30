@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.ClosedCaption
+import com.vmapps.stream.data.SubtitleOption
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -145,6 +148,7 @@ internal fun PlayerSettingsSheet(
     onOpenQuality: () -> Unit,
     onOpenSpeed: () -> Unit,
     onOpenAudioTrack: () -> Unit,
+    onOpenSubtitles: () -> Unit = {},
     onOpenSleep: () -> Unit,
     onToggleLock: () -> Unit,
     onEnterPip: () -> Unit,
@@ -190,6 +194,15 @@ internal fun PlayerSettingsSheet(
                     title = stringResource(R.string.settings_audio_track),
                     value = curTrack.label,
                     onClick = { onDismiss(); onOpenAudioTrack() }
+                )
+            }
+            if (!stream.isOffline && !stream.isAudioOnly && stream.subtitles.isNotEmpty()) {
+                val curSub = stream.subtitles.firstOrNull { it.id == stream.selectedSubtitleId }
+                PlayerSheetRow(
+                    icon = Icons.Rounded.ClosedCaption,
+                    title = stringResource(R.string.subtitles_label),
+                    value = curSub?.label ?: stringResource(R.string.subtitles_off),
+                    onClick = { onDismiss(); onOpenSubtitles() }
                 )
             }
             PlayerSheetRow(
@@ -539,4 +552,97 @@ internal fun SmartReloadPill(onClick: () -> Unit) {
             )
         }
     }
+}
+
+
+@Composable
+internal fun PlayerSubtitleDialog(
+    stream: ResolvedStream,
+    onDismiss: () -> Unit,
+    onSelectSubtitle: (SubtitleOption?) -> Unit
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = stringResource(R.string.subtitles_label))
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                val offSelected = stream.selectedSubtitleId == null
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            onSelectSubtitle(null)
+                            onDismiss()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.subtitles_off),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (offSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (offSelected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (offSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                stream.subtitles.forEach { sub ->
+                    val selected = sub.id == stream.selectedSubtitleId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                onSelectSubtitle(sub)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = sub.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        }
+    )
 }

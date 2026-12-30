@@ -46,6 +46,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.ClosedCaptionOff
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material.icons.rounded.OpenInFull
@@ -154,6 +158,10 @@ fun PlayerScreen(
     onSwitchMode: (StreamMode) -> Unit,
     onSwitchQuality: (StreamQuality) -> Unit,
     onSwitchAudioTrack: (AudioTrackOption) -> Unit = {},
+    autoPlayNext: Boolean = true,
+    onToggleAutoPlayNext: () -> Unit = {},
+    onToggleSubtitles: () -> Unit = {},
+    onSelectSubtitle: (String?) -> Unit = {},
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onSetSpeed: (Float) -> Unit,
@@ -228,6 +236,7 @@ fun PlayerScreen(
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
     var showAudioTrackDialog by remember { mutableStateOf(false) }
+    var showSubtitleDialog by remember { mutableStateOf(false) }
     var showPlayerSettingsSheet by remember { mutableStateOf(false) }
     var isScreenLocked by remember(stream?.sourceUrl) { mutableStateOf(false) }
     var descriptionExpanded by remember(stream?.sourceUrl) { mutableStateOf(false) }
@@ -463,6 +472,51 @@ fun PlayerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                if (stream != null && !stream.isOffline) {
+                    Surface(
+                        shape = RoundedCornerShape(17.dp),
+                        color = if (autoPlayNext) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.56f),
+                        border = BorderStroke(0.5.dp, Color.White.copy(alpha = if (autoPlayNext) 0.45f else 0.16f)),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(17.dp))
+                            .clickable(onClick = onToggleAutoPlayNext)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (autoPlayNext) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                contentDescription = stringResource(if (autoPlayNext) R.string.autoplay_on else R.string.autoplay_off),
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    if (stream.subtitles.isNotEmpty()) {
+                        val ccOn = stream.selectedSubtitleId != null
+                        Surface(
+                            shape = CircleShape,
+                            color = if (ccOn) Color.White.copy(alpha = 0.26f) else Color.Black.copy(alpha = 0.56f),
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = if (ccOn) 0.50f else 0.16f)),
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .clickable(onClick = onToggleSubtitles)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (ccOn) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
+                                    contentDescription = stringResource(R.string.subtitles_label),
+                                    tint = if (ccOn) Color.White else Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
                 Surface(
                     shape = CircleShape,
                     color = Color.Black.copy(alpha = 0.56f),
@@ -541,6 +595,7 @@ fun PlayerScreen(
                 onOpenQuality = { showQualityDialog = true },
                 onOpenSpeed = { showSpeedDialog = true },
                 onOpenAudioTrack = { showAudioTrackDialog = true },
+                onOpenSubtitles = { showSubtitleDialog = true },
                 onOpenSleep = { showSleepDialog = true },
                 onToggleLock = { isScreenLocked = !isScreenLocked },
                 onEnterPip = onEnterPip,
@@ -566,6 +621,13 @@ fun PlayerScreen(
                 stream = stream,
                 onDismiss = { showAudioTrackDialog = false },
                 onSelectTrack = onSwitchAudioTrack
+            )
+        }
+        if (showSubtitleDialog && stream != null) {
+            PlayerSubtitleDialog(
+                stream = stream,
+                onDismiss = { showSubtitleDialog = false },
+                onSelectSubtitle = onSelectSubtitle
             )
         }
         if (showSleepDialog && stream != null) {
@@ -1043,6 +1105,52 @@ fun PlayerScreen(
                             .align(Alignment.TopEnd)
                             .padding(8.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                        if (stream != null && !stream.isOffline) {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (autoPlayNext) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.55f),
+                                modifier = Modifier
+                                    .height(36.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable(onClick = onToggleAutoPlayNext)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (autoPlayNext) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                        contentDescription = stringResource(if (autoPlayNext) R.string.autoplay_on else R.string.autoplay_off),
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            if (stream.subtitles.isNotEmpty()) {
+                                val ccOn = stream.selectedSubtitleId != null
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (ccOn) Color.White.copy(alpha = 0.26f) else Color.Black.copy(alpha = 0.55f),
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onToggleSubtitles)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (ccOn) Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff,
+                                            contentDescription = stringResource(R.string.subtitles_label),
+                                            tint = if (ccOn) Color.White else Color.White.copy(alpha = 0.72f),
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Surface(
                             modifier = Modifier
                                 .size(36.dp)
@@ -1059,6 +1167,7 @@ fun PlayerScreen(
                                     modifier = Modifier.size(19.dp)
                                 )
                             }
+                        }
                         }
                     }
                     androidx.compose.animation.AnimatedVisibility(
@@ -1725,6 +1834,7 @@ fun PlayerScreen(
             onOpenQuality = { showQualityDialog = true },
             onOpenSpeed = { showSpeedDialog = true },
             onOpenAudioTrack = { showAudioTrackDialog = true },
+            onOpenSubtitles = { showSubtitleDialog = true },
             onOpenSleep = { showSleepDialog = true },
             onToggleLock = { isScreenLocked = !isScreenLocked },
             onEnterPip = onEnterPip,
@@ -1737,6 +1847,13 @@ fun PlayerScreen(
             stream = stream,
             onDismiss = { showAudioTrackDialog = false },
             onSelectTrack = onSwitchAudioTrack
+        )
+    }
+    if (showSubtitleDialog && stream != null) {
+        PlayerSubtitleDialog(
+            stream = stream,
+            onDismiss = { showSubtitleDialog = false },
+            onSelectSubtitle = onSelectSubtitle
         )
     }
 

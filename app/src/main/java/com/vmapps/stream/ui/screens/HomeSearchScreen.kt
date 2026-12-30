@@ -27,6 +27,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Headphones
@@ -89,6 +93,14 @@ import com.vmapps.stream.ui.StreamUiState
 import com.vmapps.stream.ui.components.ThumbnailImage
 
 @OptIn(ExperimentalMaterial3Api::class)
+private fun platformIcon(platform: SearchPlatform) = when (platform) {
+    SearchPlatform.YOUTUBE -> Icons.Rounded.SmartDisplay
+    SearchPlatform.SOUNDCLOUD -> Icons.Rounded.GraphicEq
+    SearchPlatform.PEERTUBE -> Icons.Rounded.Public
+    SearchPlatform.BANDCAMP -> Icons.Rounded.Album
+    SearchPlatform.MEDIACCC -> Icons.Rounded.Slideshow
+}
+
 @Composable
 fun HomeSearchScreen(
     state: StreamUiState,
@@ -212,10 +224,10 @@ fun HomeSearchScreen(
                         val urlMatchedPlatform = if (isUrlInput) SearchPlatform.fromUrl(state.query) else null
                         val iconPlatform = urlMatchedPlatform ?: state.searchPlatform
                         Icon(
-                            imageVector = when {
-                                isUrlInput && urlMatchedPlatform == null -> Icons.Rounded.Link
-                                iconPlatform.isAudioOnly -> Icons.Rounded.GraphicEq
-                                else -> Icons.Rounded.SmartDisplay
+                            imageVector = if (isUrlInput && urlMatchedPlatform == null) {
+                                Icons.Rounded.Link
+                            } else {
+                                platformIcon(iconPlatform)
                             },
                             contentDescription = iconPlatform.label,
                             tint = if (iconPlatform.isAudioOnly && (!isUrlInput || urlMatchedPlatform != null)) {
@@ -255,11 +267,21 @@ fun HomeSearchScreen(
                                 },
                                 leadingIcon = {
                                     Icon(
-                                        imageVector = if (platform.isAudioOnly) Icons.Rounded.GraphicEq else Icons.Rounded.SmartDisplay,
+                                        imageVector = platformIcon(platform),
                                         contentDescription = null,
                                         tint = if (state.searchPlatform == platform) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
+                                trailingIcon = if (state.searchPlatform == platform) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else null,
                                 onClick = {
                                     platformMenuExpanded = false
                                     onSelectPlatform(platform)
@@ -277,7 +299,7 @@ fun HomeSearchScreen(
                         .focusRequester(searchFocusRequester),
                     placeholder = {
                         Text(
-                            text = stringResource(R.string.search_hint),
+                            text = stringResource(R.string.search_platform_hint, (if (isUrlInput) SearchPlatform.fromUrl(state.query) else null)?.label ?: state.searchPlatform.label),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

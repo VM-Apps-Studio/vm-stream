@@ -20,7 +20,8 @@ data class StreamSettings(
     val clipboardExpiryMinutes: Int = 5,
     val doubleTapSeekSeconds: Int = 10,
     val customDownloadTreeUri: String = "",
-    val customDownloadFolderLabel: String = ""
+    val customDownloadFolderLabel: String = "",
+    val autoPlayNext: Boolean = true
 )
 
 class SettingsPrefs(private val context: Context) {
@@ -34,6 +35,7 @@ class SettingsPrefs(private val context: Context) {
         val DOUBLE_TAP_SEEK_SEC = intPreferencesKey("double_tap_seek_seconds")
         val CUSTOM_DL_TREE_URI = stringPreferencesKey("custom_download_tree_uri")
         val CUSTOM_DL_FOLDER_LABEL = stringPreferencesKey("custom_download_folder_label")
+        val AUTO_PLAY_NEXT = booleanPreferencesKey("auto_play_next")
     }
 
     val settingsFlow: Flow<StreamSettings> = context.dataStore.data.map { prefs ->
@@ -46,7 +48,8 @@ class SettingsPrefs(private val context: Context) {
             clipboardExpiryMinutes = prefs[Keys.CLIPBOARD_EXPIRY_MIN] ?: 5,
             doubleTapSeekSeconds = prefs[Keys.DOUBLE_TAP_SEEK_SEC] ?: 10,
             customDownloadTreeUri = prefs[Keys.CUSTOM_DL_TREE_URI] ?: "",
-            customDownloadFolderLabel = prefs[Keys.CUSTOM_DL_FOLDER_LABEL] ?: ""
+            customDownloadFolderLabel = prefs[Keys.CUSTOM_DL_FOLDER_LABEL] ?: "",
+            autoPlayNext = prefs[Keys.AUTO_PLAY_NEXT] ?: true
         )
     }
 
@@ -76,6 +79,10 @@ class SettingsPrefs(private val context: Context) {
 
     suspend fun setDoubleTapSeekSeconds(seconds: Int) {
         context.dataStore.edit { it[Keys.DOUBLE_TAP_SEEK_SEC] = seconds }
+    }
+
+    suspend fun setAutoPlayNext(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_PLAY_NEXT] = enabled }
     }
 
     suspend fun setCustomDownloadFolder(treeUri: String, label: String) {
