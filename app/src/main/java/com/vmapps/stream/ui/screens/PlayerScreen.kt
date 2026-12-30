@@ -55,6 +55,9 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
@@ -2010,67 +2013,82 @@ private fun DoubleTapSeekOverlay(
     accumulatedSeconds: Int,
     modifier: Modifier = Modifier
 ) {
+    val labelShadow = Shadow(
+        color = Color.Black.copy(alpha = 0.72f),
+        offset = Offset(0f, 1.5f),
+        blurRadius = 6f
+    )
     Box(modifier = modifier) {
         androidx.compose.animation.AnimatedVisibility(
             visible = isForward == false && accumulatedSeconds > 0,
-            enter = fadeIn(tween(110)),
-            exit = fadeOut(tween(220)),
+            enter = fadeIn(tween(90)),
+            exit = fadeOut(tween(200)),
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 24.dp)
+                .padding(start = 34.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color.Black.copy(alpha = 0.68f)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.FastRewind,
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = null,
+                        tint = Color.Black.copy(alpha = 0.55f),
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.seek_backward_format, accumulatedSeconds),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
+                        modifier = Modifier.size(28.dp)
                     )
                 }
+                Text(
+                    text = "-$accumulatedSeconds",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        shadow = labelShadow
+                    ),
+                    color = Color.White
+                )
             }
         }
         androidx.compose.animation.AnimatedVisibility(
             visible = isForward == true && accumulatedSeconds > 0,
-            enter = fadeIn(tween(110)),
-            exit = fadeOut(tween(220)),
+            enter = fadeIn(tween(90)),
+            exit = fadeOut(tween(200)),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 24.dp)
+                .padding(end = 34.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = Color.Black.copy(alpha = 0.68f)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+                Text(
+                    text = "+$accumulatedSeconds",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        shadow = labelShadow
+                    ),
+                    color = Color.White
+                )
+                Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Rounded.FastForward,
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = Color.Black.copy(alpha = 0.55f),
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.seek_forward_format, accumulatedSeconds),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }
