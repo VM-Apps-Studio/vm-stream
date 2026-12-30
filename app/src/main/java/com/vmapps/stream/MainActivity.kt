@@ -278,6 +278,7 @@ class MainActivity : ComponentActivity() {
                                     onRetry = viewModel::retryCurrentStream,
                                     onSwitchMode = viewModel::switchMode,
                                     onSwitchQuality = viewModel::switchQuality,
+                                    onSwitchAudioTrack = viewModel::switchAudioTrack,
                                     isFavorite = currentStream?.let { s -> favorites.any { it.url == s.sourceUrl } } ?: false,
                                     onToggleFavorite = { currentStream?.let(viewModel::toggleFavorite) },
                                     onSetSpeed = viewModel::setPlaybackSpeed,

@@ -53,6 +53,16 @@ import androidx.compose.material.icons.rounded.FullscreenExit
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.vmapps.stream.data.AudioTrackOption
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
@@ -115,6 +125,7 @@ import com.vmapps.stream.ui.components.ThumbnailImage
 import com.vmapps.stream.service.PlaybackHolder
 import com.vmapps.stream.ui.StreamUiState
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PlayerScreen(
     state: StreamUiState,
@@ -133,6 +144,7 @@ fun PlayerScreen(
     onRetry: () -> Unit,
     onSwitchMode: (StreamMode) -> Unit,
     onSwitchQuality: (StreamQuality) -> Unit,
+    onSwitchAudioTrack: (AudioTrackOption) -> Unit = {},
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onSetSpeed: (Float) -> Unit,
@@ -165,8 +177,8 @@ fun PlayerScreen(
         }
     }
     var showSlowBufferRetry by remember { mutableStateOf(false) }
-    LaunchedEffect(isBuffering, state.isExtracting, stream?.sourceUrl) {
-        if (isBuffering && !state.isExtracting && stream != null) {
+    LaunchedEffect(isBuffering, state.isExtracting, stream?.sourceUrl, state.loadingUrl) {
+        if (isBuffering || state.isExtracting) {
             delay(3500L)
             showSlowBufferRetry = true
         } else {
@@ -204,6 +216,9 @@ fun PlayerScreen(
     var showQualityDialog by remember { mutableStateOf(false) }
     var showSpeedDialog by remember { mutableStateOf(false) }
     var showSleepDialog by remember { mutableStateOf(false) }
+    var showAudioTrackDialog by remember { mutableStateOf(false) }
+    var showPlayerSettingsSheet by remember { mutableStateOf(false) }
+    var isScreenLocked by remember(stream?.sourceUrl) { mutableStateOf(false) }
     var descriptionExpanded by remember(stream?.sourceUrl) { mutableStateOf(false) }
     var zoomToFill by remember(stream?.sourceUrl) { mutableStateOf(false) }
     var zoomToastText by remember { mutableStateOf<String?>(null) }
@@ -379,14 +394,81 @@ fun PlayerScreen(
             val screenAspect = cfg.screenWidthDp.toFloat() / cfg.screenHeightDp.toFloat().coerceAtLeast(1f)
             val hasBlackBars = !isVerticalVideo && videoAspectRatio > 0f && abs(screenAspect - videoAspectRatio) > 0.12f
             val showZoomInCapsule = !isVerticalVideo && (hasBlackBars || zoomToFill)
+            if (isScreenLocked) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null
+                        ) { controlsVisible = !controlsVisible }
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = controlsVisible,
+                        enter = fadeIn(tween(160)),
+                        exit = fadeOut(tween(200)),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 28.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color.Black.copy(alpha = 0.72f),
+                            border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.25f)),
+                            modifier = Modifier.clickable { isScreenLocked = false }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LockOpen,
+                                    contentDescription = stringResource(R.string.action_unlock),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.action_unlock),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             androidx.compose.animation.AnimatedVisibility(
-                visible = controlsVisible,
+                visible = controlsVisible && !isScreenLocked,
                 enter = fadeIn(tween(180)),
                 exit = fadeOut(tween(220)),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 12.dp, end = 14.dp)
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.56f),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .clickable { showPlayerSettingsSheet = true }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.player_options_title),
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(17.dp),
                     color = Color.Black.copy(alpha = 0.56f),
@@ -435,7 +517,51 @@ fun PlayerScreen(
                         }
                     }
                 }
+                }
             }
+        }
+        if (showPlayerSettingsSheet && stream != null) {
+            PlayerSettingsSheet(
+                state = state,
+                stream = stream,
+                isScreenLocked = isScreenLocked,
+                onDismiss = { showPlayerSettingsSheet = false },
+                onOpenQuality = { showQualityDialog = true },
+                onOpenSpeed = { showSpeedDialog = true },
+                onOpenAudioTrack = { showAudioTrackDialog = true },
+                onOpenSleep = { showSleepDialog = true },
+                onToggleLock = { isScreenLocked = !isScreenLocked },
+                onEnterPip = onEnterPip,
+                onReload = onRetry
+            )
+        }
+        if (showQualityDialog && stream != null) {
+            PlayerQualityDialog(
+                state = state,
+                onDismiss = { showQualityDialog = false },
+                onSelectQuality = onSwitchQuality
+            )
+        }
+        if (showSpeedDialog && stream != null) {
+            PlayerSpeedDialog(
+                state = state,
+                onDismiss = { showSpeedDialog = false },
+                onSelectSpeed = onSetSpeed
+            )
+        }
+        if (showAudioTrackDialog && stream != null) {
+            PlayerAudioTrackDialog(
+                stream = stream,
+                onDismiss = { showAudioTrackDialog = false },
+                onSelectTrack = onSwitchAudioTrack
+            )
+        }
+        if (showSleepDialog && stream != null) {
+            PlayerSleepDialog(
+                state = state,
+                onDismiss = { showSleepDialog = false },
+                onSelectSleepTimer = onSetSleepTimer
+            )
         }
         return
     }
@@ -618,7 +744,22 @@ fun PlayerScreen(
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (state.isExtracting) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = showSlowBufferRetry,
+                            enter = fadeIn(tween(180)),
+                            exit = fadeOut(tween(140))
+                        ) {
+                            SmartReloadPill(onClick = onRetry)
+                        }
+                    }
                 } else if (stream != null && stream.isAudioOnly) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         if (stream.thumbnailUrl.isNotBlank()) {
@@ -825,36 +966,60 @@ fun PlayerScreen(
                     }
                 }
                 if (!state.isExtracting && stream != null && !stream.isAudioOnly && player != null) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visible = controlsVisible,
-                            enter = fadeIn(tween(180)),
-                            exit = fadeOut(tween(220)),
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = controlsVisible && !isScreenLocked,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(220)),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                    ) {
+                        Surface(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { onMinimize() },
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f)
                         ) {
-                            Surface(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onEnterPip() },
-                                shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.55f)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.PictureInPictureAlt,
-                                        contentDescription = stringResource(R.string.action_pip),
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = stringResource(R.string.action_minimize),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
                     }
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = controlsVisible,
+                        visible = controlsVisible && !isScreenLocked,
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(220)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .clickable { showPlayerSettingsSheet = true },
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.player_options_title),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = controlsVisible && !isScreenLocked,
                         enter = fadeIn(tween(180)),
                         exit = fadeOut(tween(220)),
                         modifier = Modifier
@@ -996,76 +1161,8 @@ fun PlayerScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Row 1: Primary Content Actions (equal width, zero dead space)
+            // Single slim iconic action bar: [Video | Audio] | Download | Save | Share
             val shareCtx = LocalContext.current
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (stream.isOffline) {
-                    ActionChipPill(
-                        icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                        label = stringResource(R.string.action_open_with),
-                        selected = false,
-                        onClick = {
-                            val mime = if (stream.isAudioOnly) "audio/*" else "video/*"
-                            runCatching {
-                                shareCtx.startActivity(
-                                    Intent(Intent.ACTION_VIEW).apply {
-                                        setDataAndType(Uri.parse(stream.sourceUrl), mime)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                )
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    ActionChipPill(
-                        icon = Icons.Rounded.Download,
-                        label = stringResource(R.string.action_download),
-                        selected = false,
-                        onClick = { showDownloadDialog = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                ActionChipPill(
-                    icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    label = stringResource(if (isFavorite) R.string.action_saved else R.string.action_save),
-                    selected = isFavorite,
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.weight(1f)
-                )
-                ActionChipPill(
-                    icon = Icons.Rounded.Share,
-                    label = stringResource(R.string.action_share),
-                    selected = false,
-                    onClick = {
-                        val sendIntent = if (stream.isOffline) {
-                            Intent(Intent.ACTION_SEND).apply {
-                                type = if (stream.isAudioOnly) "audio/*" else "video/*"
-                                putExtra(Intent.EXTRA_STREAM, Uri.parse(stream.sourceUrl))
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                        } else {
-                            Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, stream.title)
-                                putExtra(Intent.EXTRA_TEXT, "${stream.title}\n${stream.sourceUrl}")
-                            }
-                        }
-                        runCatching {
-                            shareCtx.startActivity(Intent.createChooser(sendIntent, null))
-                        }
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Row 2: Compact Playback Controls Bar (Audio/Video | Quality | Speed | Sleep)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
@@ -1074,49 +1171,135 @@ fun PlayerScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        .height(48.dp)
+                        .padding(horizontal = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (!stream.isOffline) {
-                        PlaybackSegmentButton(
-                            icon = if (stream.isAudioOnly) Icons.Rounded.Videocam else Icons.Rounded.Headphones,
-                            label = stringResource(if (stream.isAudioOnly) R.string.mode_video else R.string.mode_audio),
-                            selected = stream.isAudioOnly,
-                            onClick = { onSwitchMode(if (stream.isAudioOnly) StreamMode.VIDEO else StreamMode.AUDIO) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (!stream.isOffline && !stream.isAudioOnly) {
-                        val qLabel = when (state.activeQuality) {
-                            StreamQuality.AUTO -> stringResource(R.string.quality_auto)
-                            StreamQuality.Q1080 -> stringResource(R.string.quality_1080)
-                            StreamQuality.Q720 -> stringResource(R.string.quality_720)
-                            StreamQuality.Q480 -> stringResource(R.string.quality_480)
-                            StreamQuality.Q360 -> stringResource(R.string.quality_360)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val videoActive = !stream.isAudioOnly
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 42.dp, height = 34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (videoActive) MaterialTheme.colorScheme.primaryContainer
+                                            else Color.Transparent
+                                        )
+                                        .clickable {
+                                            if (!videoActive) onSwitchMode(StreamMode.VIDEO)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Videocam,
+                                        contentDescription = stringResource(R.string.mode_video),
+                                        tint = if (videoActive) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 42.dp, height = 34.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (!videoActive) MaterialTheme.colorScheme.primaryContainer
+                                            else Color.Transparent
+                                        )
+                                        .clickable {
+                                            if (videoActive) onSwitchMode(StreamMode.AUDIO)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Headphones,
+                                        contentDescription = stringResource(R.string.mode_audio),
+                                        tint = if (!videoActive) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
                         }
-                        PlaybackSegmentButton(
-                            icon = Icons.Rounded.Tune,
-                            label = qLabel,
-                            selected = false,
-                            onClick = { showQualityDialog = true },
-                            modifier = Modifier.weight(1f)
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    if (stream.isOffline) {
+                        IconButton(
+                            onClick = {
+                                val mime = if (stream.isAudioOnly) "audio/*" else "video/*"
+                                runCatching {
+                                    shareCtx.startActivity(
+                                        Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(Uri.parse(stream.sourceUrl), mime)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                    )
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = stringResource(R.string.action_open_with),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = { showDownloadDialog = true }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = stringResource(R.string.action_download),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    IconButton(onClick = onToggleFavorite) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = stringResource(if (isFavorite) R.string.action_saved else R.string.action_save),
+                            tint = if (isFavorite) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    PlaybackSegmentButton(
-                        icon = Icons.Rounded.Speed,
-                        label = "${state.playbackSpeed.toString().removeSuffix(".0")}×",
-                        selected = state.playbackSpeed != 1.0f,
-                        onClick = { showSpeedDialog = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                    PlaybackSegmentButton(
-                        icon = Icons.Rounded.Timer,
-                        label = if (state.sleepMinutes > 0) "${state.sleepMinutes}m" else stringResource(R.string.sleep_off),
-                        selected = state.sleepMinutes > 0,
-                        onClick = { showSleepDialog = true },
-                        modifier = Modifier.weight(1f)
-                    )
+
+                    IconButton(
+                        onClick = {
+                            val sendIntent = if (stream.isOffline) {
+                                Intent(Intent.ACTION_SEND).apply {
+                                    type = if (stream.isAudioOnly) "audio/*" else "video/*"
+                                    putExtra(Intent.EXTRA_STREAM, Uri.parse(stream.sourceUrl))
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                            } else {
+                                Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, stream.title)
+                                    putExtra(Intent.EXTRA_TEXT, "${stream.title}\n${stream.sourceUrl}")
+                                }
+                            }
+                            runCatching {
+                                shareCtx.startActivity(Intent.createChooser(sendIntent, null))
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = stringResource(R.string.action_share),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
             if (stream.description.isNotBlank()) {
@@ -1378,6 +1561,30 @@ fun PlayerScreen(
         )
     }
 
+    if (showPlayerSettingsSheet && stream != null) {
+        PlayerSettingsSheet(
+            state = state,
+            stream = stream,
+            isScreenLocked = isScreenLocked,
+            onDismiss = { showPlayerSettingsSheet = false },
+            onOpenQuality = { showQualityDialog = true },
+            onOpenSpeed = { showSpeedDialog = true },
+            onOpenAudioTrack = { showAudioTrackDialog = true },
+            onOpenSleep = { showSleepDialog = true },
+            onToggleLock = { isScreenLocked = !isScreenLocked },
+            onEnterPip = onEnterPip,
+            onReload = onRetry
+        )
+    }
+
+    if (showAudioTrackDialog && stream != null) {
+        PlayerAudioTrackDialog(
+            stream = stream,
+            onDismiss = { showAudioTrackDialog = false },
+            onSelectTrack = onSwitchAudioTrack
+        )
+    }
+
     if (showDownloadDialog && stream != null) {
         PlayerDownloadDialog(
             stream = stream,
@@ -1385,6 +1592,201 @@ fun PlayerScreen(
             onStartDownload = onStartDownload
         )
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSettingsSheet(
+    state: StreamUiState,
+    stream: ResolvedStream,
+    isScreenLocked: Boolean,
+    onDismiss: () -> Unit,
+    onOpenQuality: () -> Unit,
+    onOpenSpeed: () -> Unit,
+    onOpenAudioTrack: () -> Unit,
+    onOpenSleep: () -> Unit,
+    onToggleLock: () -> Unit,
+    onEnterPip: () -> Unit,
+    onReload: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp)
+        ) {
+            if (!stream.isOffline && !stream.isAudioOnly) {
+                val qLabel = when (state.activeQuality) {
+                    StreamQuality.AUTO -> "${stringResource(R.string.quality_auto)} (${stream.qualityLabel})"
+                    StreamQuality.Q1080 -> stringResource(R.string.quality_1080)
+                    StreamQuality.Q720 -> stringResource(R.string.quality_720)
+                    StreamQuality.Q480 -> stringResource(R.string.quality_480)
+                    StreamQuality.Q360 -> stringResource(R.string.quality_360)
+                }
+                PlayerSheetRow(
+                    icon = Icons.Rounded.Tune,
+                    title = stringResource(R.string.action_quality),
+                    value = qLabel,
+                    onClick = { onDismiss(); onOpenQuality() }
+                )
+            }
+            PlayerSheetRow(
+                icon = Icons.Rounded.Speed,
+                title = stringResource(R.string.action_speed),
+                value = "${state.playbackSpeed.toString().removeSuffix(".0")}×",
+                onClick = { onDismiss(); onOpenSpeed() }
+            )
+            if (!stream.isOffline && stream.audioTracks.size >= 2) {
+                val curTrack = stream.audioTracks.firstOrNull { it.id == stream.selectedAudioTrackId }
+                    ?: stream.audioTracks.first()
+                PlayerSheetRow(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = stringResource(R.string.settings_audio_track),
+                    value = curTrack.label,
+                    onClick = { onDismiss(); onOpenAudioTrack() }
+                )
+            }
+            PlayerSheetRow(
+                icon = Icons.Rounded.Timer,
+                title = stringResource(R.string.action_sleep_timer),
+                value = if (state.sleepMinutes > 0) "${state.sleepMinutes}m" else stringResource(R.string.sleep_off),
+                onClick = { onDismiss(); onOpenSleep() }
+            )
+            if (!stream.isAudioOnly) {
+                PlayerSheetRow(
+                    icon = if (isScreenLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                    title = stringResource(if (isScreenLocked) R.string.action_unlock else R.string.action_lock_screen),
+                    value = null,
+                    onClick = { onDismiss(); onToggleLock() }
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    PlayerSheetRow(
+                        icon = Icons.Rounded.PictureInPictureAlt,
+                        title = stringResource(R.string.action_pip),
+                        value = null,
+                        onClick = { onDismiss(); onEnterPip() }
+                    )
+                }
+            }
+            if (!stream.isOffline) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 4.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                PlayerSheetRow(
+                    icon = Icons.Rounded.Refresh,
+                    title = stringResource(R.string.action_reload),
+                    value = null,
+                    onClick = { onDismiss(); onReload() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerSheetRow(
+    icon: ImageVector,
+    title: String,
+    value: String?,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = title,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        if (!value.isNullOrBlank()) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlayerAudioTrackDialog(
+    stream: ResolvedStream,
+    onDismiss: () -> Unit,
+    onSelectTrack: (AudioTrackOption) -> Unit
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(text = stringResource(R.string.settings_audio_track))
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                stream.audioTracks.forEach { track ->
+                    val selected = track.id == stream.selectedAudioTrackId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                onSelectTrack(track)
+                                onDismiss()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = track.label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = stringResource(android.R.string.cancel))
+            }
+        }
+    )
 }
 
 @Composable

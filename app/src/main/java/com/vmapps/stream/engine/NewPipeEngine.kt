@@ -3,7 +3,9 @@ package com.vmapps.stream.engine
 import com.vmapps.stream.data.ChannelProfile
 import com.vmapps.stream.data.DownloadOption
 import com.vmapps.stream.data.PlaylistItem
+import com.vmapps.stream.data.AudioTrackOption
 import com.vmapps.stream.data.ResolvedStream
+import org.schabi.newpipe.extractor.stream.AudioTrackType
 import com.vmapps.stream.data.StreamQuality
 import com.vmapps.stream.data.StreamSearchResult
 import com.vmapps.stream.data.UrlHelper
@@ -295,7 +297,9 @@ object NewPipeEngine {
                 )
             }
 
+        val audioTracks = buildAudioTracks(info.audioStreams)
         val bestAudio = pickBestAudio(info.audioStreams)
+        val selectedTrackId = bestAudio?.let { audioTrackKey(it) }
 
         if (audioOnly) {
             val aUrl = bestAudio?.content?.takeIf { it.startsWith("http") }
@@ -318,7 +322,9 @@ object NewPipeEngine {
                 thumbnailUrl = thumb,
                 relatedItems = related,
                 engineName = "NewPipe",
-                uploaderUrl = info.uploaderUrl.orEmpty()
+                uploaderUrl = info.uploaderUrl.orEmpty(),
+                audioTracks = audioTracks,
+                selectedAudioTrackId = selectedTrackId
             )
         }
 
@@ -353,7 +359,9 @@ object NewPipeEngine {
                 thumbnailUrl = thumb,
                 relatedItems = related,
                 engineName = "NewPipe",
-                uploaderUrl = info.uploaderUrl.orEmpty()
+                uploaderUrl = info.uploaderUrl.orEmpty(),
+                audioTracks = audioTracks,
+                selectedAudioTrackId = selectedTrackId
             )
         }
 
@@ -645,12 +653,66 @@ object NewPipeEngine {
         return Regex("""(\d+)""").find(resolution)?.value?.toIntOrNull() ?: 0
     }
 
+    private fun audioTrackKey(s: AudioStream): String {
+        val id = s.audioTrackId?.takeIf { it.isNotBlank() }
+        val lang = s.audioLocale?.toLanguageTag()?.takeIf { it.isNotBlank() }
+        val name = s.audioTrackName?.takeIf { it.isNotBlank() }
+        return id ?: lang ?: name ?: "default"
+    }
+
+    private fun audioTrackDisplayLabel(s: AudioStream): String {
+        val rawName = s.audioTrackName?.trim().orEmpty()
+        val langLabel = s.audioLocale?.displayLanguage?.trim().orEmpty()
+        val base = when {
+            rawName.isNotBlank() -> rawName
+            langLabel.isNotBlank() -> langLabel
+            else -> "Default"
+        }
+        return if (s.audioTrackType == AudioTrackType.ORIGINAL && !base.contains("original", ignoreCase = true)) {
+            "$base · Original"
+        } else {
+            base
+        }
+    }
+
+    private fun audioStreamScore(s: AudioStream): Int {
+        val trackBonus = when (s.audioTrackType) {
+            AudioTrackType.ORIGINAL -> 100_000
+            AudioTrackType.DUBBED -> 0
+            AudioTrackType.DESCRIPTIVE -> -50_000
+            else -> 40_000
+        }
+        val lang = s.audioLocale?.language?.lowercase().orEmpty()
+        val localeBonus = when {
+            s.audioTrackType == AudioTrackType.ORIGINAL -> 0
+            lang == "hi" -> 10_000
+            else -> 0
+        }
+        val fmtBonus = if (s.format?.suffix in listOf("m4a", "mp4", "aac")) 500 else 0
+        return trackBonus + localeBonus + fmtBonus + s.averageBitrate
+    }
+
     private fun pickBestAudio(streams: List<AudioStream>): AudioStream? {
         val valid = streams.filter { !it.content.isNullOrBlank() && it.content.startsWith("http") }
-        return valid.maxByOrNull { s ->
-            val fmtBonus = if (s.format?.suffix in listOf("m4a", "mp4", "aac")) 500 else 0
-            fmtBonus + s.averageBitrate
-        }
+        return valid.maxByOrNull { audioStreamScore(it) }
+    }
+
+    private fun buildAudioTracks(streams: List<AudioStream>): List<AudioTrackOption> {
+        val valid = streams.filter { !it.content.isNullOrBlank() && it.content.startsWith("http") }
+        if (valid.isEmpty()) return emptyList()
+        val grouped = valid.groupBy { audioTrackKey(it) }
+        if (grouped.size < 2) return emptyList()
+        return grouped.entries.mapNotNull { (key, list) ->
+            val best = list.maxByOrNull { audioStreamScore(it) } ?: return@mapNotNull null
+            AudioTrackOption(
+                id = key,
+                label = audioTrackDisplayLabel(best),
+                languageTag = best.audioLocale?.toLanguageTag().orEmpty(),
+                isOriginal = best.audioTrackType == AudioTrackType.ORIGINAL,
+                url = best.content,
+                bitrate = best.averageBitrate
+            )
+        }.sortedWith(compareByDescending<AudioTrackOption> { it.isOriginal }.thenBy { it.label })
     }
 
     private fun pickBestProgressive(streams: List<VideoStream>, maxHeight: Int): VideoStream? {

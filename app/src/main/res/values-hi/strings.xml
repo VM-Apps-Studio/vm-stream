@@ -167,4 +167,14 @@
     <string name="seek_forward_format">+%1$d से.</string>
     <string name="seek_backward_format">-%1$d से.</string>
     <string name="action_reload">दोबारा लोड करें</string>
+    <string name="settings_audio_track">ऑडियो भाषा (Audio track)</string>
+    <string name="audio_track_original">मूल</string>
+    <string name="action_minimize">छोटा करें</string>
+    <string name="action_lock_screen">स्क्रीन लॉक</string>
+    <string name="screen_locked_hint">स्क्रीन लॉक है</string>
+    <string name="action_unlock">अनलॉक करें</string>
+    <string name="player_options_title">प्लेयर सेटिंग्स</string>
+    <string name="action_quality">क्वालिटी</string>
+    <string name="action_speed">प्लेबैक स्पीड</string>
+    <string name="action_sleep_timer">स्लीप टाइमर</string>
 </resources>

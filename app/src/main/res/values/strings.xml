@@ -167,4 +167,14 @@
     <string name="seek_forward_format">+%1$ds</string>
     <string name="seek_backward_format">-%1$ds</string>
     <string name="action_reload">Reload</string>
+    <string name="settings_audio_track">Audio track</string>
+    <string name="audio_track_original">Original</string>
+    <string name="action_minimize">Minimize</string>
+    <string name="action_lock_screen">Touch lock</string>
+    <string name="screen_locked_hint">Screen locked</string>
+    <string name="action_unlock">Unlock</string>
+    <string name="player_options_title">Player options</string>
+    <string name="action_quality">Quality</string>
+    <string name="action_speed">Playback speed</string>
+    <string name="action_sleep_timer">Sleep timer</string>
 </resources>

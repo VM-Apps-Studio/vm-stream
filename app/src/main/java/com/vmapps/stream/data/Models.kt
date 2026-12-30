@@ -81,6 +81,15 @@ data class StreamSearchResult(
     val viewCount: Long = -1L
 )
 
+data class AudioTrackOption(
+    val id: String,
+    val label: String,
+    val languageTag: String = "",
+    val isOriginal: Boolean = false,
+    val url: String,
+    val bitrate: Int = 0
+)
+
 data class ResolvedStream(
     val sourceUrl: String,
     val title: String,
@@ -103,7 +112,9 @@ data class ResolvedStream(
     val relatedItems: List<StreamSearchResult> = emptyList(),
     val engineName: String = "yt-dlp",
     val uploaderUrl: String = "",
-    val isOffline: Boolean = false
+    val isOffline: Boolean = false,
+    val audioTracks: List<AudioTrackOption> = emptyList(),
+    val selectedAudioTrackId: String? = null
 )
 
 data class PlaylistItem(

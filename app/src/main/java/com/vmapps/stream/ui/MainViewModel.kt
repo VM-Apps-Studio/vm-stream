@@ -462,6 +462,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun switchAudioTrack(track: com.vmapps.stream.data.AudioTrackOption) {
+        val stream = currentStream.value ?: return
+        if (stream.selectedAudioTrackId == track.id) return
+        val ctx = getApplication<Application>()
+        val pos = activePlayer.value?.currentPosition?.coerceAtLeast(0L) ?: 0L
+        val updated = stream.copy(
+            audioUrl = track.url,
+            selectedAudioTrackId = track.id
+        )
+        PlaybackService.loadAndPlay(ctx, updated, pos)
+    }
+
     fun switchQuality(quality: StreamQuality) {
         val stream = currentStream.value ?: run {
             _uiState.value = _uiState.value.copy(activeQuality = quality)
