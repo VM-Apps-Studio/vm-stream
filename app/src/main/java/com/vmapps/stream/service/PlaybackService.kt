@@ -21,7 +21,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import androidx.media3.common.MimeTypes
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.vmapps.stream.MainActivity
@@ -376,39 +379,18 @@ class PlaybackService : MediaSessionService() {
 
             val mediaSource = when {
                 stream.isAudioOnly && !stream.audioUrl.isNullOrBlank() -> {
-                    val item = MediaItem.Builder()
-                        .setUri(stream.audioUrl)
-                        .setMediaMetadata(metadata)
-                        .build()
-                    ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders))
-                        .setLoadErrorHandlingPolicy(fastRetryPolicy())
-                        .createMediaSource(item)
+                    createAdaptiveMediaSource(stream.audioUrl, stream.audioHeaders, metadata)
                 }
                 stream.isMerged && !stream.videoUrl.isNullOrBlank() && !stream.audioUrl.isNullOrBlank() -> {
-                    val videoItem = MediaItem.Builder()
-                        .setUri(stream.videoUrl)
-                        .setMediaMetadata(metadata)
-                        .build()
-                    val audioItem = MediaItem.Builder()
-                        .setUri(stream.audioUrl)
-                        .build()
-                    val vFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.videoHeaders)).setLoadErrorHandlingPolicy(fastRetryPolicy())
-                    val aFactory = ProgressiveMediaSource.Factory(buildHttpFactory(stream.audioHeaders)).setLoadErrorHandlingPolicy(fastRetryPolicy())
                     MergingMediaSource(
-                        vFactory.createMediaSource(videoItem),
-                        aFactory.createMediaSource(audioItem)
+                        createAdaptiveMediaSource(stream.videoUrl, stream.videoHeaders, metadata),
+                        createAdaptiveMediaSource(stream.audioUrl, stream.audioHeaders, null)
                     )
                 }
                 else -> {
                     val url = stream.videoUrl ?: stream.audioUrl ?: return
                     val headers = if (stream.videoUrl != null) stream.videoHeaders else stream.audioHeaders
-                    val item = MediaItem.Builder()
-                        .setUri(url)
-                        .setMediaMetadata(metadata)
-                        .build()
-                    ProgressiveMediaSource.Factory(buildHttpFactory(headers))
-                        .setLoadErrorHandlingPolicy(fastRetryPolicy())
-                        .createMediaSource(item)
+                    createAdaptiveMediaSource(url, headers, metadata)
                 }
             }
 
@@ -418,6 +400,36 @@ class PlaybackService : MediaSessionService() {
             }
             exo.prepare()
             exo.playWhenReady = true
+        }
+
+        private fun isHlsUrl(url: String): Boolean {
+            val lower = url.lowercase()
+            return ".m3u8" in lower ||
+                "playlist.m3u8" in lower ||
+                "application/x-mpegurl" in lower ||
+                "application/vnd.apple.mpegurl" in lower
+        }
+
+        private fun createAdaptiveMediaSource(
+            url: String,
+            headers: Map<String, String>,
+            metadata: MediaMetadata? = null
+        ): MediaSource {
+            val builder = MediaItem.Builder().setUri(url)
+            if (metadata != null) builder.setMediaMetadata(metadata)
+            val hls = isHlsUrl(url)
+            if (hls) builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            val item = builder.build()
+            val httpFactory = buildHttpFactory(headers)
+            return if (hls) {
+                HlsMediaSource.Factory(httpFactory)
+                    .setLoadErrorHandlingPolicy(fastRetryPolicy())
+                    .createMediaSource(item)
+            } else {
+                DefaultMediaSourceFactory(httpFactory)
+                    .setLoadErrorHandlingPolicy(fastRetryPolicy())
+                    .createMediaSource(item)
+            }
         }
 
         fun loadAndPlay(context: Context, stream: ResolvedStream, startPositionMs: Long = 0L) {

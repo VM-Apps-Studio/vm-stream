@@ -209,14 +209,16 @@ fun HomeSearchScreen(
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val urlMatchedPlatform = if (isUrlInput) SearchPlatform.fromUrl(state.query) else null
+                        val iconPlatform = urlMatchedPlatform ?: state.searchPlatform
                         Icon(
                             imageVector = when {
-                                isUrlInput -> Icons.Rounded.Link
-                                state.searchPlatform.isAudioOnly -> Icons.Rounded.GraphicEq
+                                isUrlInput && urlMatchedPlatform == null -> Icons.Rounded.Link
+                                iconPlatform.isAudioOnly -> Icons.Rounded.GraphicEq
                                 else -> Icons.Rounded.SmartDisplay
                             },
-                            contentDescription = state.searchPlatform.label,
-                            tint = if (state.searchPlatform.isAudioOnly && !isUrlInput) {
+                            contentDescription = iconPlatform.label,
+                            tint = if (iconPlatform.isAudioOnly && (!isUrlInput || urlMatchedPlatform != null)) {
                                 MaterialTheme.colorScheme.secondary
                             } else {
                                 MaterialTheme.colorScheme.primary

@@ -188,8 +188,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             return
         }
-        _uiState.value = _uiState.value.copy(query = text, errorMessage = null)
-        val activePlatform = _uiState.value.searchPlatform
+        val urlDetectedPlatform = if (UrlHelper.isLikelyUrl(trimmed)) SearchPlatform.fromUrl(trimmed) else null
+        val activePlatform = urlDetectedPlatform ?: _uiState.value.searchPlatform
+        _uiState.value = _uiState.value.copy(
+            query = text,
+            searchPlatform = activePlatform,
+            errorMessage = null
+        )
         suggestionJob = viewModelScope.launch {
             delay(250L)
             val list = NewPipeEngine.getSearchSuggestions(trimmed, platform = activePlatform)
