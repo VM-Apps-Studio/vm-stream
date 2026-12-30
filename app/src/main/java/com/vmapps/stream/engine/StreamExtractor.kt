@@ -188,19 +188,20 @@ object StreamExtractor {
     ): Result<ResolvedStream> = withContext(Dispatchers.IO) {
         val cleanUrl = url.trim()
 
-        // Fast pure-Java NewPipe extraction for YouTube & SoundCloud links
-        val isSc = NewPipeEngine.isSoundCloudUrl(cleanUrl)
-        if ((isYouTubeUrl(cleanUrl) || isSc) && clientIndex == 0) {
+        // Fast pure-Java NewPipe extraction for ALL native SearchPlatform entries
+        val nativePlatform = SearchPlatform.fromUrl(cleanUrl)
+        val forceAudioOnly = nativePlatform?.isAudioOnly == true
+        if (nativePlatform != null && clientIndex == 0) {
             val hadValidCache = useCache && NewPipeEngine.hasValidCachedStream(cleanUrl)
             val firstTry = withTimeoutOrNull(8_000L) {
-                NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache)
+                NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || forceAudioOnly, useCache)
             }
             if (firstTry != null && firstTry.isSuccess) return@withContext firstTry
             // Retry fresh ONLY if we actually tried a cached entry (avoids double slow wait on new videos)
             if (hadValidCache) {
                 NewPipeEngine.clearCachedStream(cleanUrl)
                 val retryTry = withTimeoutOrNull(8_000L) {
-                    NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || isSc, useCache = false)
+                    NewPipeEngine.resolveStream(cleanUrl, quality, audioOnly || forceAudioOnly, useCache = false)
                 }
                 if (retryTry != null && retryTry.isSuccess) return@withContext retryTry
             }

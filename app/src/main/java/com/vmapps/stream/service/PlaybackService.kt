@@ -220,18 +220,18 @@ class PlaybackService : MediaSessionService() {
                 } else if (cur != null && isRecoverableNetworkOrExpiredError(error)) {
                     val refreshKey = "${cur.sourceUrl}@${exoPlayer.currentPosition / 30_000L}"
                     if (PlaybackHolder.autoRefreshTriedForKey != refreshKey &&
-                        com.vmapps.stream.engine.StreamExtractor.isYouTubeUrl(cur.sourceUrl)
+                        com.vmapps.stream.data.SearchPlatform.fromUrl(cur.sourceUrl) != null
                     ) {
                         PlaybackHolder.autoRefreshTriedForKey = refreshKey
                         PlaybackHolder.requestClientRetry(cur, 0)
-                    } else if (cur.clientIndex < 2 && com.vmapps.stream.engine.StreamExtractor.isYouTubeUrl(cur.sourceUrl)) {
+                    } else if (cur.clientIndex < 2 && com.vmapps.stream.data.SearchPlatform.fromUrl(cur.sourceUrl) != null) {
                         PlaybackHolder.requestClientRetry(cur, cur.clientIndex + 1)
                     } else {
                         PlaybackHolder.updateError(describePlaybackError(error))
                     }
                 } else {
                     val detailed = describePlaybackError(error)
-                    if (cur != null && cur.clientIndex < 2 && com.vmapps.stream.engine.StreamExtractor.isYouTubeUrl(cur.sourceUrl)) {
+                    if (cur != null && cur.clientIndex < 2 && com.vmapps.stream.data.SearchPlatform.fromUrl(cur.sourceUrl) != null) {
                         PlaybackHolder.requestClientRetry(cur, cur.clientIndex + 1)
                     } else {
                         PlaybackHolder.updateError(detailed)

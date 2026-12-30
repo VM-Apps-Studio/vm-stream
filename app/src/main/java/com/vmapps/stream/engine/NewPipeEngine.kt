@@ -181,38 +181,7 @@ object NewPipeEngine {
     suspend fun searchYouTube(
         query: String,
         limit: Int = 20
-    ): Result<List<StreamSearchResult>> = withContext(Dispatchers.IO) {
-        val cleanQuery = query.trim()
-        if (cleanQuery.isBlank()) return@withContext Result.success(emptyList())
-        runCatching {
-            ensureInitialized()
-            val yt = ServiceList.YouTube
-            val qh = yt.searchQHFactory.fromQuery(cleanQuery)
-            val info = SearchInfo.getInfo(yt, qh)
-            lastSearchService = yt
-            lastSearchHandler = qh
-            lastSearchNextPage = if (info.hasNextPage()) info.nextPage else null
-            info.relatedItems
-                .filterIsInstance<StreamInfoItem>()
-                .take(limit)
-                .map { item ->
-                    val thumb = item.thumbnails
-                        .maxByOrNull { it.width * it.height }
-                        ?.url
-                        .orEmpty()
-                    StreamSearchResult(
-                        id = item.url.substringAfter("v=", item.url).substringBefore("&"),
-                        title = item.name.orEmpty(),
-                        uploader = item.uploaderName.orEmpty().ifBlank { "YouTube" },
-                        durationSec = item.duration.coerceAtLeast(0L),
-                        url = item.url,
-                        sourceHost = "YouTube",
-                        thumbnailUrl = thumb,
-                        viewCount = item.viewCount
-                    )
-                }
-        }
-    }
+    ): Result<List<StreamSearchResult>> = searchWithService(ServiceList.YouTube, query, limit)
 
 
     suspend fun searchWithService(
@@ -522,7 +491,9 @@ object NewPipeEngine {
                 channelVideosHandler[cleanUrl] to channelNextPage[cleanUrl]
             }
             if (handler == null || page == null) return@runCatching emptyList<StreamSearchResult>() to false
-            val more = ChannelTabInfo.getMoreItems(ServiceList.YouTube, handler, page)
+            val svc = serviceForUrl(cleanUrl)
+            val hostLabel = hostLabelForService(svc)
+            val more = ChannelTabInfo.getMoreItems(svc, handler, page)
             synchronized(channelVideosHandler) {
                 channelNextPage[cleanUrl] = more.nextPage
             }
@@ -531,12 +502,12 @@ object NewPipeEngine {
                 .map { item ->
                     val rThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
                     StreamSearchResult(
-                        id = item.url.substringAfter("v=", item.url).substringBefore("&"),
+                        id = if (hostLabel == SearchPlatform.YOUTUBE.label) item.url.substringAfter("v=", item.url).substringBefore("&") else item.url,
                         title = item.name.orEmpty(),
                         uploader = item.uploaderName.orEmpty().ifBlank { fallbackUploader },
                         durationSec = item.duration.coerceAtLeast(0L),
                         url = item.url,
-                        sourceHost = "YouTube",
+                        sourceHost = hostLabel,
                         thumbnailUrl = rThumb,
                         viewCount = item.viewCount
                     )
@@ -551,7 +522,9 @@ object NewPipeEngine {
         val cleanUrl = playlistUrl.trim()
         runCatching {
             ensureInitialized()
-            val info = PlaylistInfo.getInfo(ServiceList.YouTube, cleanUrl)
+            val svc = serviceForUrl(cleanUrl)
+            val hostLabel = hostLabelForService(svc)
+            val info = PlaylistInfo.getInfo(svc, cleanUrl)
             val hasMore = info.hasNextPage()
             synchronized(playlistNextPage) {
                 playlistNextPage[cleanUrl] = if (hasMore) info.nextPage else null
@@ -561,12 +534,12 @@ object NewPipeEngine {
                 .map { item ->
                     val rThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
                     StreamSearchResult(
-                        id = item.url.substringAfter("v=", item.url).substringBefore("&"),
+                        id = if (hostLabel == SearchPlatform.YOUTUBE.label) item.url.substringAfter("v=", item.url).substringBefore("&") else item.url,
                         title = item.name.orEmpty(),
-                        uploader = item.uploaderName.orEmpty().ifBlank { info.uploaderName.orEmpty() },
+                        uploader = item.uploaderName.orEmpty().ifBlank { info.uploaderName.orEmpty().ifBlank { hostLabel } },
                         durationSec = item.duration.coerceAtLeast(0L),
                         url = item.url,
-                        sourceHost = "YouTube",
+                        sourceHost = hostLabel,
                         thumbnailUrl = rThumb,
                         viewCount = item.viewCount
                     )
@@ -583,7 +556,9 @@ object NewPipeEngine {
             ensureInitialized()
             val page = synchronized(playlistNextPage) { playlistNextPage[cleanUrl] }
                 ?: return@runCatching emptyList<StreamSearchResult>() to false
-            val more = PlaylistInfo.getMoreItems(ServiceList.YouTube, cleanUrl, page)
+            val svc = serviceForUrl(cleanUrl)
+            val hostLabel = hostLabelForService(svc)
+            val more = PlaylistInfo.getMoreItems(svc, cleanUrl, page)
             val hasMore = more.hasNextPage()
             synchronized(playlistNextPage) {
                 playlistNextPage[cleanUrl] = if (hasMore) more.nextPage else null
@@ -593,12 +568,12 @@ object NewPipeEngine {
                 .map { item ->
                     val rThumb = item.thumbnails.maxByOrNull { it.width * it.height }?.url.orEmpty()
                     StreamSearchResult(
-                        id = item.url.substringAfter("v=", item.url).substringBefore("&"),
+                        id = if (hostLabel == SearchPlatform.YOUTUBE.label) item.url.substringAfter("v=", item.url).substringBefore("&") else item.url,
                         title = item.name.orEmpty(),
-                        uploader = item.uploaderName.orEmpty().ifBlank { "YouTube" },
+                        uploader = item.uploaderName.orEmpty().ifBlank { hostLabel },
                         durationSec = item.duration.coerceAtLeast(0L),
                         url = item.url,
-                        sourceHost = "YouTube",
+                        sourceHost = hostLabel,
                         thumbnailUrl = rThumb,
                         viewCount = item.viewCount
                     )
