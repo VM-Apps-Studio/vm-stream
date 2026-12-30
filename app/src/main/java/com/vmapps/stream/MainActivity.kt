@@ -571,6 +571,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (AppUpdateChecker.handleInstallIntent(this, intent)) {
+            viewModel.dismissUpdateDialog()
+            return
+        }
         handleIncomingIntent(intent)
     }
 
@@ -634,7 +638,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        runCatching { AppUpdateChecker.resumePendingInstallIfReady(this) }
+        runCatching {
+            if (AppUpdateChecker.handleInstallIntent(this, intent)) {
+                viewModel.dismissUpdateDialog()
+            } else {
+                AppUpdateChecker.resumePendingInstallIfReady(this)
+            }
+        }
         runCatching {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             cm?.addPrimaryClipChangedListener(clipListener)

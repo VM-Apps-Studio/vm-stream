@@ -56,6 +56,10 @@ object AppUpdateChecker {
     const val MANIFEST_URL =
         "https://raw.githubusercontent.com/VM-Apps-Studio/vm-app-releases/main/versions.json"
 
+    const val EXTRA_INSTALL_READY_UPDATE = "com.vmapps.stream.EXTRA_INSTALL_READY_UPDATE"
+    const val EXTRA_READY_APK_PATH = "com.vmapps.stream.EXTRA_READY_APK_PATH"
+    const val EXTRA_READY_VERSION_CODE = "com.vmapps.stream.EXTRA_READY_VERSION_CODE"
+
     private const val CHANNEL_PROGRESS_ID = "vm_stream_updates_progress"
     private const val CHANNEL_READY_ID = "vm_stream_updates_ready"
     private const val NOTIFICATION_ID = 4701
@@ -71,6 +75,8 @@ object AppUpdateChecker {
     private const val PREFS_NAME = "vm_stream_update_prefs"
     private const val KEY_PENDING_APK_PATH = "pending_apk_path"
     private const val KEY_PENDING_VERSION_CODE = "pending_version_code"
+    private const val KEY_READY_APK_PATH = "ready_apk_path"
+    private const val KEY_READY_VERSION_CODE = "ready_version_code"
 
     private val downloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeDownloadJob: Job? = null
@@ -114,6 +120,33 @@ object AppUpdateChecker {
             .map { line -> line.replace(Regex("""^[\-*•]+\s*"""), "• ") }
             .toList()
         return if (cleaned.isEmpty()) fallback else cleaned.take(5).joinToString("\n")
+    }
+
+    private fun getUpdatesDir(context: Context): File =
+        File(context.applicationContext.filesDir, "updates").apply { mkdirs() }
+
+    private fun getLegacyCacheUpdatesDir(context: Context): File =
+        File(context.applicationContext.cacheDir, "updates")
+
+    fun cleanupObsoleteApks(context: Context) {
+        val appCtx = context.applicationContext
+        val currentCode = BuildConfig.VERSION_CODE.toLong()
+        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val readyCode = prefs.getLong(KEY_READY_VERSION_CODE, -1L)
+        if (readyCode in 1L..currentCode) {
+            clearReadyApkPref(appCtx)
+        }
+        val buildRegex = Regex("""-b(\d+)\.apk(\.part)?$""")
+        listOf(getUpdatesDir(appCtx), getLegacyCacheUpdatesDir(appCtx)).forEach { dir ->
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { f ->
+                    val code = buildRegex.find(f.name)?.groupValues?.getOrNull(1)?.toLongOrNull()
+                    if (f.isFile && code != null && code <= currentCode) {
+                        runCatching { f.delete() }
+                    }
+                }
+            }
+        }
     }
 
     suspend fun checkForUpdate(context: Context): Result<AppUpdateInfo?> =
@@ -160,9 +193,47 @@ object AppUpdateChecker {
     }
 
     fun getCachedApkIfValid(context: Context, info: AppUpdateInfo): File? {
-        val updatesDir = File(context.cacheDir, "updates")
-        val finalFile = File(updatesDir, "${APP_KEY}-v${info.versionName}-b${info.versionCode}.apk")
-        return finalFile.takeIf { it.exists() && isValidApk(context, it, info.versionCode) }
+        val appCtx = context.applicationContext
+        val fileName = "${APP_KEY}-v${info.versionName}-b${info.versionCode}.apk"
+        val primary = File(getUpdatesDir(appCtx), fileName)
+        if (primary.exists() && isValidApk(appCtx, primary, info.versionCode)) {
+            persistReadyApk(appCtx, primary, info.versionCode)
+            return primary
+        }
+        val legacy = File(getLegacyCacheUpdatesDir(appCtx), fileName)
+        if (legacy.exists() && isValidApk(appCtx, legacy, info.versionCode)) {
+            persistReadyApk(appCtx, legacy, info.versionCode)
+            return legacy
+        }
+        // Fallback: check persisted ready APK matching versionCode
+        val persisted = getPersistedReadyApk(appCtx, info.versionCode)
+        if (persisted != null) return persisted
+        return null
+    }
+
+    private fun getPersistedReadyApk(context: Context, minVersionCode: Long): File? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val path = prefs.getString(KEY_READY_APK_PATH, null) ?: return null
+        val code = prefs.getLong(KEY_READY_VERSION_CODE, -1L)
+        if (code < minVersionCode || code <= BuildConfig.VERSION_CODE.toLong()) return null
+        val f = File(path)
+        return f.takeIf { it.exists() && isValidApk(context, it, code) }
+    }
+
+    private fun persistReadyApk(context: Context, apkFile: File, versionCode: Long) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_READY_APK_PATH, apkFile.absolutePath)
+            .putLong(KEY_READY_VERSION_CODE, versionCode)
+            .apply()
+    }
+
+    private fun clearReadyApkPref(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_READY_APK_PATH)
+            .remove(KEY_READY_VERSION_CODE)
+            .apply()
     }
 
     fun startBackgroundDownload(context: Context, info: AppUpdateInfo) {
@@ -224,6 +295,7 @@ object AppUpdateChecker {
             }
 
             result.onSuccess { file ->
+                persistReadyApk(appCtx, file, info.versionCode)
                 _downloadState.value = UpdateDownloadState(
                     activeInfo = info,
                     isDownloading = false,
@@ -257,6 +329,23 @@ object AppUpdateChecker {
         runCatching {
             NotificationManagerCompat.from(context.applicationContext).cancel(NOTIFICATION_ID)
         }
+    }
+
+    fun handleInstallIntent(context: Context, intent: Intent?): Boolean {
+        if (intent?.getBooleanExtra(EXTRA_INSTALL_READY_UPDATE, false) != true) return false
+        intent.removeExtra(EXTRA_INSTALL_READY_UPDATE)
+        val path = intent.getStringExtra(EXTRA_READY_APK_PATH)
+        val versionCode = intent.getLongExtra(EXTRA_READY_VERSION_CODE, -1L)
+        cancelUpdateNotification(context)
+        val apkFile = when {
+            !path.isNullOrBlank() && File(path).exists() && isValidApk(context, File(path), versionCode.coerceAtLeast(1L)) -> File(path)
+            else -> getPersistedReadyApk(context, BuildConfig.VERSION_CODE.toLong() + 1L)
+        } ?: return false
+        val targetCode = if (versionCode > 0L) versionCode else {
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getLong(KEY_READY_VERSION_CODE, -1L)
+        }
+        installOrRequestPermission(context, apkFile, targetCode)
+        return true
     }
 
     private fun canPostNotifications(context: Context): Boolean {
@@ -307,6 +396,7 @@ object AppUpdateChecker {
 
     private fun buildInstallPendingIntent(
         context: Context,
+        info: AppUpdateInfo,
         apkFile: File
     ): PendingIntent {
         val canInstallDirectly = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
@@ -323,17 +413,24 @@ object AppUpdateChecker {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }.getOrElse {
-                Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                }
+                buildMainActivityInstallIntent(context, info.versionCode, apkFile)
             }
         } else {
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
+            buildMainActivityInstallIntent(context, info.versionCode, apkFile)
         }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getActivity(context, NOTIFICATION_ID + 1, intent, flags)
+    }
+
+    private fun buildMainActivityInstallIntent(
+        context: Context,
+        versionCode: Long,
+        apkFile: File
+    ): Intent = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(EXTRA_INSTALL_READY_UPDATE, true)
+        putExtra(EXTRA_READY_APK_PATH, apkFile.absolutePath)
+        putExtra(EXTRA_READY_VERSION_CODE, versionCode)
     }
 
     private fun postProgressNotification(
@@ -378,7 +475,7 @@ object AppUpdateChecker {
             .setAutoCancel(true)
             .setOngoing(false)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(buildInstallPendingIntent(context, apkFile))
+            .setContentIntent(buildInstallPendingIntent(context, info, apkFile))
             .build()
         runCatching {
             NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
@@ -407,11 +504,12 @@ object AppUpdateChecker {
         onProgress: (Int, Long, Long) -> Unit = { _, _, _ -> }
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+            val updatesDir = getUpdatesDir(context)
             val finalFile = File(updatesDir, "${APP_KEY}-v${info.versionName}-b${info.versionCode}.apk")
             val partFile = File(updatesDir, "${APP_KEY}-v${info.versionName}-b${info.versionCode}.apk.part")
 
             if (finalFile.exists() && isValidApk(context, finalFile, info.versionCode)) {
+                persistReadyApk(context, finalFile, info.versionCode)
                 onProgress(100, finalFile.length(), finalFile.length())
                 return@runCatching finalFile
             }
@@ -450,6 +548,7 @@ object AppUpdateChecker {
                 partFile.copyTo(finalFile, overwrite = true)
                 partFile.delete()
             }
+            persistReadyApk(context, finalFile, info.versionCode)
             onProgress(100, finalFile.length(), finalFile.length())
             finalFile
         }

@@ -12,10 +12,10 @@ object CacheCleaner {
     private const val MAX_CACHE_BYTES = 20L * 1024L * 1024L     // 20 MB strict rolling ceiling
     private const val TARGET_CACHE_BYTES = 10L * 1024L * 1024L  // Trim back down to 10 MB
     private const val TEMP_MAX_AGE_MS = 15L * 60L * 1000L       // 15 min for abandoned download scratch dirs
-    private val APK_BUILD_REGEX = Regex("""-b(\d+)\.apk$""")
+    private val APK_BUILD_REGEX = Regex("""-b(\d+)\.apk(\.part)?$""")
 
     private fun isNewerPendingApk(file: File): Boolean {
-        if (!file.name.endsWith(".apk")) return false
+        if (!file.name.endsWith(".apk") && !file.name.endsWith(".apk.part")) return false
         val buildCode = APK_BUILD_REGEX.find(file.name)?.groupValues?.getOrNull(1)?.toIntOrNull()
         return buildCode != null && buildCode > BuildConfig.VERSION_CODE
     }

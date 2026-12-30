@@ -104,6 +104,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var clipboardDetectedAtMs: Long = 0L
     private val downloadJobs = mutableMapOf<String, Job>()
     private val notifIdSeq = AtomicInteger(4000)
+    private var dismissedUpdateVersionCode: Long? = null
     val settings: StateFlow<StreamSettings> = prefs.settingsFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -1103,7 +1104,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun runStartupMaintenance() {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
-            runCatching { CacheCleaner.trimIfNeeded(ctx) }
+            runCatching {
+                AppUpdateChecker.cleanupObsoleteApks(ctx)
+                CacheCleaner.trimIfNeeded(ctx)
+            }
         }
         viewModelScope.launch {
             kotlinx.coroutines.delay(1_500L)
@@ -1113,8 +1117,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppUpdateChecker.downloadState.collect { dl ->
                 val active = dl.activeInfo
                 if (active != null) {
+                    val isHiddenByUser = dismissedUpdateVersionCode == active.versionCode
+                    val nextPending = when {
+                        _uiState.value.pendingUpdate != null -> _uiState.value.pendingUpdate
+                        isHiddenByUser -> null
+                        dl.isDownloading || dl.readyFile != null -> active
+                        else -> null
+                    }
                     _uiState.value = _uiState.value.copy(
-                        pendingUpdate = _uiState.value.pendingUpdate ?: if (dl.isDownloading || dl.readyFile != null) active else null,
+                        pendingUpdate = nextPending,
                         isDownloadingUpdate = dl.isDownloading,
                         updateProgress = if (dl.isDownloading) dl.progress else if (dl.readyFile != null) 100 else null,
                         updateDownloadedBytes = dl.downloadedBytes,
@@ -1130,6 +1141,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             if (!silent) {
+                dismissedUpdateVersionCode = null
                 _uiState.value = _uiState.value.copy(isCheckingUpdate = true, updateMessage = null)
             }
             AppUpdateChecker.checkForUpdate(ctx)
@@ -1158,6 +1170,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun dismissUpdateDialog() {
+        dismissedUpdateVersionCode = _uiState.value.pendingUpdate?.versionCode
+            ?: AppUpdateChecker.downloadState.value.activeInfo?.versionCode
         _uiState.value = _uiState.value.copy(
             pendingUpdate = null
         )
