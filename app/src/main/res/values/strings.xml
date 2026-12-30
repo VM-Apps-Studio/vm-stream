@@ -177,4 +177,5 @@
     <string name="action_quality">Quality</string>
     <string name="action_speed">Playback speed</string>
     <string name="action_sleep_timer">Sleep timer</string>
+    <string name="action_more_options">More options</string>
 </resources>

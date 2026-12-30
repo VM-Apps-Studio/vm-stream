@@ -28,20 +28,47 @@ class HistoryStore(context: Context) {
     private val _favorites = MutableStateFlow(loadList(KEY_FAVORITES))
     val favorites: StateFlow<List<SavedStreamItem>> = _favorites.asStateFlow()
 
+    private fun canonicalMediaKey(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return trimmed.lowercase()
+        val host = (uri.host ?: "").lowercase().removePrefix("www.").removePrefix("m.")
+        val path = (uri.path ?: "").trimEnd('/')
+        if (host.endsWith("youtu.be")) {
+            val id = path.removePrefix("/").substringBefore("/")
+            if (id.isNotBlank()) return "yt:$id"
+        }
+        if (host.endsWith("youtube.com") || host.endsWith("youtube-nocookie.com")) {
+            val query = uri.rawQuery.orEmpty()
+            val vParam = query.split('&')
+                .firstOrNull { it.startsWith("v=") }
+                ?.substringAfter("v=")
+                ?.takeIf { it.isNotBlank() }
+            if (vParam != null) return "yt:$vParam"
+            val seg = path.split('/').filter { it.isNotBlank() }
+            if (seg.size >= 2 && (seg[0] == "shorts" || seg[0] == "embed" || seg[0] == "live")) {
+                return "yt:${seg[1]}"
+            }
+        }
+        return "$host$path".lowercase()
+    }
+
     fun addToHistory(item: SavedStreamItem) {
-        val existingPos = _history.value.firstOrNull { it.url == item.url }?.lastPositionMs ?: 0L
+        val key = canonicalMediaKey(item.url)
+        val existingPos = _history.value.firstOrNull { canonicalMediaKey(it.url) == key }?.lastPositionMs ?: 0L
         val merged = if (item.lastPositionMs > 0L) item else item.copy(lastPositionMs = existingPos)
-        val updated = listOf(merged) + _history.value.filterNot { it.url == item.url }
+        val updated = listOf(merged) + _history.value.filterNot { canonicalMediaKey(it.url) == key }
         _history.value = updated
         saveList(KEY_HISTORY, updated)
     }
 
     fun getSavedPosition(url: String): Long {
-        return _history.value.firstOrNull { it.url == url }?.lastPositionMs ?: 0L
+        val key = canonicalMediaKey(url)
+        return _history.value.firstOrNull { canonicalMediaKey(it.url) == key }?.lastPositionMs ?: 0L
     }
 
     fun updateProgress(url: String, positionMs: Long, durationSec: Long) {
-        val idx = _history.value.indexOfFirst { it.url == url }
+        val key = canonicalMediaKey(url)
+        val idx = _history.value.indexOfFirst { canonicalMediaKey(it.url) == key }
         if (idx < 0) return
         val durMs = durationSec * 1000L
         val finished = durMs > 0L && (positionMs >= durMs - 10_000L || positionMs.toFloat() / durMs.toFloat() >= 0.95f)
@@ -55,7 +82,8 @@ class HistoryStore(context: Context) {
     }
 
     fun removeFromHistory(url: String) {
-        val updated = _history.value.filterNot { it.url == url }
+        val key = canonicalMediaKey(url)
+        val updated = _history.value.filterNot { canonicalMediaKey(it.url) == key }
         _history.value = updated
         saveList(KEY_HISTORY, updated)
     }
@@ -66,17 +94,21 @@ class HistoryStore(context: Context) {
     }
 
     fun toggleFavorite(item: SavedStreamItem) {
-        val exists = _favorites.value.any { it.url == item.url }
+        val key = canonicalMediaKey(item.url)
+        val exists = _favorites.value.any { canonicalMediaKey(it.url) == key }
         val updated = if (exists) {
-            _favorites.value.filterNot { it.url == item.url }
+            _favorites.value.filterNot { canonicalMediaKey(it.url) == key }
         } else {
-            listOf(item) + _favorites.value.filterNot { it.url == item.url }
+            listOf(item) + _favorites.value.filterNot { canonicalMediaKey(it.url) == key }
         }
         _favorites.value = updated
         saveList(KEY_FAVORITES, updated)
     }
 
-    fun isFavorite(url: String): Boolean = _favorites.value.any { it.url == url }
+    fun isFavorite(url: String): Boolean {
+        val key = canonicalMediaKey(url)
+        return _favorites.value.any { canonicalMediaKey(it.url) == key }
+    }
 
     private fun loadList(key: String): List<SavedStreamItem> {
         val raw = prefs.getString(key, null) ?: return emptyList()
@@ -101,7 +133,7 @@ class HistoryStore(context: Context) {
                         )
                     )
                 }
-            }
+            }.distinctBy { canonicalMediaKey(it.url) }
         }.getOrDefault(emptyList())
     }
 

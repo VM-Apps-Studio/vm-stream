@@ -84,6 +84,9 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -151,6 +154,8 @@ fun PlayerScreen(
     onSetSleepTimer: (Int) -> Unit,
     onStartDownload: (DownloadOption, Boolean) -> Unit,
     onPlayRelated: (String) -> Unit,
+    onPlayRelatedAudio: (String) -> Unit = {},
+    onSaveRelated: (StreamSearchResult) -> Unit = {},
     onLoadMoreRelated: () -> Unit = {},
     onOpenSearch: () -> Unit,
     onOpenDownloads: () -> Unit = {},
@@ -1561,6 +1566,79 @@ fun PlayerScreen(
                                         strokeWidth = 2.dp,
                                         color = MaterialTheme.colorScheme.primary
                                     )
+                                } else {
+                                    var relMenuExpanded by remember(item.url) { mutableStateOf(false) }
+                                    val relShareCtx = LocalContext.current
+                                    Box {
+                                        IconButton(
+                                            onClick = { relMenuExpanded = true },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MoreHoriz,
+                                                contentDescription = stringResource(R.string.action_more_options),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(19.dp)
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = relMenuExpanded,
+                                            onDismissRequest = { relMenuExpanded = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.action_play_audio)) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Headphones,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                },
+                                                onClick = {
+                                                    relMenuExpanded = false
+                                                    onPlayRelatedAudio(item.url)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.action_save)) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.FavoriteBorder,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                },
+                                                onClick = {
+                                                    relMenuExpanded = false
+                                                    onSaveRelated(item)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.action_share)) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Share,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                },
+                                                onClick = {
+                                                    relMenuExpanded = false
+                                                    runCatching {
+                                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                            type = "text/plain"
+                                                            putExtra(Intent.EXTRA_SUBJECT, item.title)
+                                                            putExtra(Intent.EXTRA_TEXT, "${item.title}\n${item.url}")
+                                                        }
+                                                        val chooser = Intent.createChooser(sendIntent, null).apply {
+                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        }
+                                                        relShareCtx.startActivity(chooser)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

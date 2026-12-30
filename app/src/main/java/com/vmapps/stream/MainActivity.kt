@@ -226,6 +226,23 @@ class MainActivity : ComponentActivity() {
                                     onSelectPlatform = viewModel::selectSearchPlatform,
                                     onOpenHistory = viewModel::openHistory,
                                     onRemoveHistory = viewModel::removeHistoryItem,
+                                    onToggleFavorite = { item ->
+                                        viewModel.toggleFavorite(
+                                            com.vmapps.stream.data.ResolvedStream(
+                                                sourceUrl = item.url,
+                                                title = item.title,
+                                                uploader = item.uploader,
+                                                durationSec = item.durationSec,
+                                                videoUrl = null,
+                                                audioUrl = null,
+                                                isMerged = false,
+                                                isAudioOnly = item.isAudioOnly,
+                                                qualityLabel = "",
+                                                sourceHost = item.sourceHost,
+                                                thumbnailUrl = item.thumbnailUrl
+                                            )
+                                        )
+                                    },
                                     onOpenDownloads = viewModel::openDownloads,
                                     onOpenSettings = { viewModel.selectTab(2) },
                                     onClearHistory = viewModel::clearHistory,
@@ -285,6 +302,24 @@ class MainActivity : ComponentActivity() {
                                     onSetSleepTimer = viewModel::setSleepTimer,
                                     onStartDownload = { opt, mp3 -> currentStream?.let { s -> viewModel.startDownload(s, opt, mp3) } },
                                     onPlayRelated = { url -> viewModel.playUrl(url, forceAudioOnly = false) },
+                                    onPlayRelatedAudio = { url -> viewModel.playUrl(url, forceAudioOnly = true) },
+                                    onSaveRelated = { item ->
+                                        viewModel.toggleFavorite(
+                                            com.vmapps.stream.data.ResolvedStream(
+                                                sourceUrl = item.url,
+                                                title = item.title,
+                                                uploader = item.uploader,
+                                                durationSec = item.durationSec,
+                                                videoUrl = null,
+                                                audioUrl = null,
+                                                isMerged = false,
+                                                isAudioOnly = false,
+                                                qualityLabel = "",
+                                                sourceHost = item.sourceHost,
+                                                thumbnailUrl = item.thumbnailUrl
+                                            )
+                                        )
+                                    },
                                     onLoadMoreRelated = viewModel::loadMoreRelatedVideos,
                                     onOpenSearch = { viewModel.selectTab(0) },
                                     onOpenDownloads = viewModel::openDownloads,

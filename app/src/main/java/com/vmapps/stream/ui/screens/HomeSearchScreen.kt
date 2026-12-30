@@ -44,6 +44,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.MoreHoriz
+import android.content.Intent
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -95,6 +100,7 @@ fun HomeSearchScreen(
     onSelectPlatform: (SearchPlatform) -> Unit,
     onOpenHistory: () -> Unit,
     onRemoveHistory: (String) -> Unit,
+    onToggleFavorite: (SavedStreamItem) -> Unit = {},
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onClearHistory: () -> Unit,
@@ -583,8 +589,10 @@ fun HomeSearchScreen(
                 itemsIndexed(listItems, key = { idx, saved -> "${saved.url}_${idx}" }) { _, saved ->
                     SavedItemCard(
                         item = saved,
+                        isFavorite = favorites.any { it.url == saved.url },
                         onPlayVideo = { onPlayVideo(saved.url) },
                         onPlayAudio = { onPlayAudio(saved.url) },
+                        onToggleFavorite = { onToggleFavorite(saved) },
                         onRemove = if (libTab == 0) ({ onRemoveHistory(saved.url) }) else null
                     )
                 }
@@ -717,10 +725,14 @@ private fun SearchResultCard(
 @Composable
 private fun SavedItemCard(
     item: SavedStreamItem,
+    isFavorite: Boolean = false,
     onPlayVideo: () -> Unit,
     onPlayAudio: () -> Unit,
+    onToggleFavorite: () -> Unit = {},
     onRemove: (() -> Unit)? = null
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val shareCtx = LocalContext.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -800,28 +812,90 @@ private fun SavedItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = onPlayAudio,
-                modifier = Modifier.size(34.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Headphones,
-                    contentDescription = stringResource(R.string.action_play_audio),
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-            if (onRemove != null) {
+            Box {
                 IconButton(
-                    onClick = onRemove,
-                    modifier = Modifier.size(34.dp)
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.action_remove),
+                        imageVector = Icons.Rounded.MoreHoriz,
+                        contentDescription = stringResource(R.string.action_more_options),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_play_audio)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Headphones,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onPlayAudio()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (isFavorite) R.string.action_saved else R.string.action_save)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleFavorite()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_share)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            runCatching {
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, item.title)
+                                    putExtra(Intent.EXTRA_TEXT, "${item.title}\n${item.url}")
+                                }
+                                val chooser = Intent.createChooser(sendIntent, null).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                shareCtx.startActivity(chooser)
+                            }
+                        }
+                    )
+                    if (onRemove != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_remove)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onRemove()
+                            }
+                        )
+                    }
                 }
             }
         }
