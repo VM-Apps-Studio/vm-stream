@@ -248,13 +248,6 @@ class MainActivity : ComponentActivity() {
                                     onClearHistory = viewModel::clearHistory,
                                     onPlayClipboardVideo = { viewModel.consumeClipboardLink(forceAudioOnly = false) },
                                     onDismissClipboard = viewModel::dismissClipboardLink,
-                                    onClipboardError = {
-                                        Toast.makeText(
-                                            localizedContext,
-                                            localizedContext.getString(R.string.error_no_url),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
                                     onLoadMore = viewModel::loadMoreSearchResults,
                                     contentPadding = contentPadding
                                 )

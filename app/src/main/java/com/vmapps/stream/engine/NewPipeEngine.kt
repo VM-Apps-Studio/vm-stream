@@ -92,7 +92,7 @@ object NewPipeEngine {
                 StreamSearchResult(
                     id = item.url.substringAfter("v=", item.url).substringBefore("&"),
                     title = item.name.orEmpty(),
-                    uploader = item.uploaderName.orEmpty().ifBlank { "YouTube" },
+                    uploader = item.uploaderName.orEmpty().ifBlank { host },
                     durationSec = item.duration.coerceAtLeast(0L),
                     url = item.url,
                     sourceHost = "YouTube",

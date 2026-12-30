@@ -73,7 +73,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -120,11 +119,9 @@ fun HomeSearchScreen(
     onClearHistory: () -> Unit,
     onPlayClipboardVideo: () -> Unit,
     onDismissClipboard: () -> Unit,
-    onClipboardError: () -> Unit,
     onLoadMore: () -> Unit = {},
     contentPadding: PaddingValues
 ) {
-    val clipboard = LocalClipboardManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     val isUrlInput = UrlHelper.isLikelyUrl(state.query.trim())
     var libTab by remember { mutableIntStateOf(0) }
