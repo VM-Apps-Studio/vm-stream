@@ -36,11 +36,11 @@
         <ImageButton
             android:id="@id/exo_play_pause"
             style="@style/ExoMediaButton.Play"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
             android:background="@drawable/vm_play_pause_circle"
             android:contentDescription="@string/action_play_pause"
-            android:padding="12dp"
+            android:padding="13dp"
             android:scaleType="fitCenter"
             android:tint="#F2FFFFFF" />
 

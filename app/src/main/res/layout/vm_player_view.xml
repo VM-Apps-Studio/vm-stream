@@ -8,4 +8,6 @@
     app:hide_on_touch="true"
     app:show_timeout="2800"
     app:shutter_background_color="@android:color/black"
+    app:play_icon="@drawable/vm_ic_play_balanced"
+    app:pause_icon="@drawable/vm_ic_pause_balanced"
     app:surface_type="texture_view" />
