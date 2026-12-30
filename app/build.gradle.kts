@@ -12,12 +12,15 @@ android {
         applicationId = "com.vmapps.stream"
         minSdk = 24
         targetSdk = 35
-        versionCode = 100
-        versionName = "2.48.0"
+        versionCode = 102
+        versionName = "2.48.2"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
+
+        buildConfigField("String", "NEWPIPE_EXTRACTOR_VERSION", "\"${libs.versions.newpipeExtractor.get()}\"")
+        buildConfigField("String", "YTDLP_BUNDLED_VERSION", "\"${libs.versions.youtubedl.get()}\"")
 
         vectorDrawables {
             useSupportLibrary = true

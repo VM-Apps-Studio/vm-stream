@@ -192,7 +192,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val activePlatform = _uiState.value.searchPlatform
         suggestionJob = viewModelScope.launch {
             delay(250L)
-            val list = NewPipeEngine.getSearchSuggestions(trimmed, isSoundCloud = isSc)
+            val list = NewPipeEngine.getSearchSuggestions(trimmed, platform = activePlatform)
             if (_uiState.value.query.trim() == trimmed) {
                 _uiState.value = _uiState.value.copy(searchSuggestions = list)
             }

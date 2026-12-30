@@ -64,6 +64,8 @@ import androidx.compose.runtime.setValue
 import android.text.format.Formatter
 import android.widget.Toast
 import com.vmapps.stream.engine.CacheCleaner
+import com.vmapps.stream.engine.StreamExtractor
+import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.launch
 
 @Composable
@@ -87,6 +89,9 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var cacheBytes by remember { mutableLongStateOf(0L) }
     var isClearingCache by remember { mutableStateOf(false) }
+    var ytDlpVersion by remember { mutableStateOf<String?>(null) }
+    var isUpdatingYtDlp by remember { mutableStateOf(false) }
+    var ytDlpStatusMsg by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) {
         cacheBytes = CacheCleaner.getCacheSizeBytes(ctx)
     }
@@ -451,6 +456,88 @@ fun SettingsScreen(
                     }
                     Text(
                         text = text,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (code == "FAILED") MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                SectionHeader(title = stringResource(R.string.engines_section_title))
+                InfoRow(
+                    label = stringResource(R.string.engine_newpipe_label),
+                    value = BuildConfig.NEWPIPE_EXTRACTOR_VERSION
+                )
+                Text(
+                    text = stringResource(R.string.engine_newpipe_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp)
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.engine_ytdlp_label),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = ytDlpVersion
+                                ?: stringResource(R.string.engine_ytdlp_bundled_fmt, BuildConfig.YTDLP_BUNDLED_VERSION),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .clickable(enabled = !isUpdatingYtDlp) {
+                                isUpdatingYtDlp = true
+                                ytDlpStatusMsg = null
+                                scope.launch {
+                                    StreamExtractor.updateYtDlp(ctx)
+                                        .onSuccess { status ->
+                                            ytDlpVersion = StreamExtractor.getYtDlpVersion(ctx)
+                                            ytDlpStatusMsg = if (status == YoutubeDL.UpdateStatus.DONE) {
+                                                "UPDATED"
+                                            } else {
+                                                "LATEST"
+                                            }
+                                        }
+                                        .onFailure {
+                                            ytDlpStatusMsg = "FAILED"
+                                        }
+                                    isUpdatingYtDlp = false
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (isUpdatingYtDlp) R.string.engine_ytdlp_updating
+                                else R.string.engine_ytdlp_update
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                ytDlpStatusMsg?.let { code ->
+                    val msg = when (code) {
+                        "UPDATED" -> stringResource(R.string.engine_ytdlp_updated)
+                        "LATEST" -> stringResource(R.string.engine_ytdlp_up_to_date)
+                        else -> stringResource(R.string.engine_ytdlp_failed)
+                    }
+                    Text(
+                        text = msg,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (code == "FAILED") MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.primary

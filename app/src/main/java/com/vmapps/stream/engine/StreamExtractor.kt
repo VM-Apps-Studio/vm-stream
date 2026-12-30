@@ -283,7 +283,7 @@ object StreamExtractor {
         onProgress: (DownloadProgressUpdate) -> Unit
     ): Result<SavedDownload> = withContext(Dispatchers.IO) {
         val cleanUrl = url.trim()
-        val canUseNewPipe = isYouTubeUrl(cleanUrl) || NewPipeEngine.isSoundCloudUrl(cleanUrl)
+        val canUseNewPipe = SearchPlatform.fromUrl(cleanUrl) != null
         if (canUseNewPipe) {
             val npRes = DirectDownloader.downloadViaNewPipe(
                 context = context,

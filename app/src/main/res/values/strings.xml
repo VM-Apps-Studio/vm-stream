@@ -188,4 +188,14 @@
     <string name="update_notif_failed_body">Tap to open VM Stream and retry</string>
     <string name="audio_only_badge">Audio only</string>
     <string name="platform_audio_only_hint">Audio only · MP3</string>
+    <string name="engines_section_title">Engines &amp; versions</string>
+    <string name="engine_newpipe_label">NewPipeExtractor</string>
+    <string name="engine_newpipe_note">Built-in · updates safely with app releases</string>
+    <string name="engine_ytdlp_label">yt-dlp</string>
+    <string name="engine_ytdlp_update">Update</string>
+    <string name="engine_ytdlp_updating">Updating…</string>
+    <string name="engine_ytdlp_up_to_date">yt-dlp is up to date</string>
+    <string name="engine_ytdlp_updated">yt-dlp updated successfully</string>
+    <string name="engine_ytdlp_failed">yt-dlp update failed</string>
+    <string name="engine_ytdlp_bundled_fmt">Bundled %1$s</string>
 </resources>
